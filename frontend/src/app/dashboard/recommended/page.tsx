@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, ExternalLink, Mail, MapPin, RefreshCw, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { JobMatchItem } from "@/types";
+import type { ApplicationItem, JobMatchItem } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -15,6 +15,8 @@ export default function RecommendedJobsPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const [matches, setMatches] = useState<JobMatchItem[]>([]);
+  const [appliedStatusByJob, setAppliedStatusByJob] = useState<Map<string, string>>(new Map());
+  const [hideApplied, setHideApplied] = useState(false);
   const [minScore, setMinScore] = useState(0);
   const [fetching, setFetching] = useState(true);
   const [preparingId, setPreparingId] = useState<string | null>(null);
@@ -23,8 +25,12 @@ export default function RecommendedJobsPage() {
   const loadRecommendations = async () => {
     setFetching(true);
     try {
-      const data = await apiFetch<JobMatchItem[]>("/jobs/recommended");
+      const [data, apps] = await Promise.all([
+        apiFetch<JobMatchItem[]>("/jobs/recommended?limit=50"),
+        apiFetch<ApplicationItem[]>("/applications"),
+      ]);
       setMatches(data);
+      setAppliedStatusByJob(new Map(apps.map((a) => [a.job_id, a.status])));
     } catch {
       setMatches([]);
     } finally {
@@ -64,7 +70,9 @@ export default function RecommendedJobsPage() {
 
   if (loading || !user) return null;
 
-  const filtered = matches.filter((m) => m.overall_score >= minScore);
+  const filtered = matches.filter(
+    (m) => m.overall_score >= minScore && (!hideApplied || !appliedStatusByJob.has(m.job.id))
+  );
 
   return (
     <div className="w-full space-y-6">
@@ -79,6 +87,14 @@ export default function RecommendedJobsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={hideApplied}
+              onChange={(e) => setHideApplied(e.target.checked)}
+            />
+            Hide Applied ({appliedStatusByJob.size})
+          </label>
           <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs">
             <span className="font-medium text-slate-600">Min Relevance:</span>
             <select
@@ -203,15 +219,23 @@ export default function RecommendedJobsPage() {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                   <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => void handleQuickDraft(m.job.id)}
-                      disabled={preparingId === m.job.id}
-                    >
-                      <Mail className="mr-1.5 h-3.5 w-3.5" />
-                      {preparingId === m.job.id ? "Drafting..." : "Draft Tailored Email"}
-                    </Button>
+                    {appliedStatusByJob.has(m.job.id) ? (
+                      <Link href="/dashboard/applications">
+                        <Button size="sm" variant="outline">
+                          In Pipeline ({(appliedStatusByJob.get(m.job.id) || "").replace("_", " ")})
+                        </Button>
+                      </Link>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => void handleQuickDraft(m.job.id)}
+                        disabled={preparingId === m.job.id}
+                      >
+                        <Mail className="mr-1.5 h-3.5 w-3.5" />
+                        {preparingId === m.job.id ? "Drafting..." : "Draft Tailored Email"}
+                      </Button>
+                    )}
                     <Link href={`/jobs/${m.job.id}`}>
                       <Button size="sm" variant="outline">
                         Details

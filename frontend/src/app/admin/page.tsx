@@ -50,7 +50,9 @@ export default function AdminConsolePage() {
   const [boardCompany, setBoardCompany] = useState("");
   const [boardProvider, setBoardProvider] = useState("greenhouse");
   const [boardIdentifier, setBoardIdentifier] = useState("");
+  const [boardCareerUrl, setBoardCareerUrl] = useState("");
   const [boardCountry, setBoardCountry] = useState("United States");
+  const [syncingAll, setSyncingAll] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -120,13 +122,15 @@ export default function AdminConsolePage() {
         body: JSON.stringify({
           company_name: boardCompany,
           ats_provider: boardProvider,
-          ats_identifier: boardIdentifier,
+          ats_identifier: boardIdentifier || boardCareerUrl,
+          career_page_url: boardCareerUrl || null,
           country: boardCountry,
         }),
       });
       setBoards((prev) => [...prev, created]);
       setBoardCompany("");
       setBoardIdentifier("");
+      setBoardCareerUrl("");
       setFeedback({ type: "ok", msg: `Registered ATS board for ${created.company_name}.` });
       void loadAll();
     } catch (err) {
@@ -146,7 +150,7 @@ export default function AdminConsolePage() {
       } else {
         setFeedback({
           type: "ok",
-          msg: `Synced board: ${res.created_count} created, ${res.updated_count} updated.`,
+          msg: `Synced board: ${res.fetched_count} fetched (${res.created_count} created, ${res.updated_count} updated, ${res.deduplicated_count} deduped).`,
         });
       }
       void loadAll();
@@ -154,6 +158,33 @@ export default function AdminConsolePage() {
       setFeedback({ type: "err", msg: err instanceof ApiError ? err.message : "Sync failed." });
     } finally {
       setSyncingId(null);
+    }
+  };
+
+  const handleSyncAllBoards = async () => {
+    setSyncingAll(true);
+    setFeedback(null);
+    try {
+      const results = await apiFetch<SyncResultItem[]>("/admin/company-boards/sync-all", {
+        method: "POST",
+      });
+      const totals = results.reduce(
+        (acc, r) => ({
+          fetched: acc.fetched + r.fetched_count,
+          created: acc.created + r.created_count,
+          updated: acc.updated + r.updated_count,
+        }),
+        { fetched: 0, created: 0, updated: 0 }
+      );
+      setFeedback({
+        type: "ok",
+        msg: `Synced ${results.length} active boards: ${totals.fetched} fetched (${totals.created} created, ${totals.updated} updated).`,
+      });
+      void loadAll();
+    } catch (err) {
+      setFeedback({ type: "err", msg: err instanceof ApiError ? err.message : "Bulk sync failed." });
+    } finally {
+      setSyncingAll(false);
     }
   };
 
@@ -270,19 +301,32 @@ export default function AdminConsolePage() {
                       <option value="greenhouse">Greenhouse</option>
                       <option value="lever">Lever</option>
                       <option value="ashby">Ashby</option>
+                      <option value="career_page">Company Website (JSON-LD)</option>
                     </select>
                     <Input
                       required
-                      placeholder="Board Identifier (slug)"
+                      placeholder={
+                        boardProvider === "career_page"
+                          ? "Slug or Company ID (e.g. stripe)"
+                          : "Board Identifier (e.g. stripe, vercel)"
+                      }
                       value={boardIdentifier}
                       onChange={(e) => setBoardIdentifier(e.target.value)}
                     />
                   </div>
-                  <Input
-                    placeholder="Primary Country"
-                    value={boardCountry}
-                    onChange={(e) => setBoardCountry(e.target.value)}
-                  />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Input
+                      required={boardProvider === "career_page"}
+                      placeholder="Career Page URL (optional for ATS, required for website)"
+                      value={boardCareerUrl}
+                      onChange={(e) => setBoardCareerUrl(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Primary Country"
+                      value={boardCountry}
+                      onChange={(e) => setBoardCountry(e.target.value)}
+                    />
+                  </div>
                   <Button type="submit" size="sm">
                     Register Board
                   </Button>
@@ -328,8 +372,17 @@ export default function AdminConsolePage() {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-base">Registered Company Boards</CardTitle>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={syncingAll || boards.length === 0}
+                onClick={() => void handleSyncAllBoards()}
+              >
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                {syncingAll ? "Syncing All..." : "Sync All Active Boards"}
+              </Button>
             </CardHeader>
             <CardContent className="space-y-3">
               {boards.map((b) => (

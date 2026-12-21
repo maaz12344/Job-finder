@@ -1491,45 +1491,407 @@ export function evaluateInterviewAnswer(
   answer: string,
   jobTitle?: string | null
 ): InterviewFeedbackOutput {
-  const wordCount = answer.trim().split(/\s+/).filter(Boolean).length;
-  const hasMetrics = /\d+%|\d+x|\d+\s*(ms|s|users|requests|engineers)/i.test(answer);
-  const score = Math.min(
-    9.5,
-    Math.max(4.5, Math.round((5 + Math.min(3, wordCount / 25) + (hasMetrics ? 1.2 : 0)) * 10) / 10)
+  const cleaned = answer.trim();
+  const rawTokens = cleaned.split(/\s+/).filter(Boolean);
+  const wordCount = rawTokens.length;
+
+  const stopWords = new Set([
+    "how", "what", "why", "when", "where", "which", "who", "would", "could", "should",
+    "you", "your", "for", "the", "and", "with", "using", "from", "into", "that", "this",
+    "these", "those", "have", "has", "had", "are", "was", "were", "will", "can", "about",
+    "role", "walk", "through", "major", "right", "before", "first", "three", "does",
+  ]);
+
+  const questionKeywords = Array.from(
+    new Set(
+      question
+        .toLowerCase()
+        .replace(/[^a-z0-9.+_-]+/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !stopWords.has(w))
+    )
   );
 
-  const strengths: string[] = [
-    "Directly addresses the core prompt.",
-    wordCount >= 35
-      ? "Provides sufficient context and explanation depth."
-      : "Concise and easy to follow.",
+  const domainKeywords = [
+    "architect", "architecture", "scale", "scalable", "service", "microservices", "monolith",
+    "cache", "caching", "redis", "database", "postgres", "postgresql", "sql", "nosql",
+    "index", "indexing", "query", "queries", "api", "rest", "graphql", "grpc", "queue",
+    "kafka", "async", "worker", "react", "next", "nextjs", "typescript", "javascript",
+    "python", "fastapi", "node", "docker", "kubernetes", "aws", "gcp", "terraform",
+    "cdn", "load", "balancer", "sharding", "partition", "replication", "replica",
+    "latency", "throughput", "p95", "p99", "metric", "metrics", "benchmark", "benchmarks",
+    "monitor", "monitoring", "observability", "telemetry", "logging", "tracing", "alert",
+    "incident", "mitigate", "mitigation", "rollback", "failover", "circuit", "breaker",
+    "rate", "limit", "test", "tests", "testing", "unit", "integration", "e2e", "ci", "cd",
+    "deploy", "deployment", "security", "auth", "oauth", "validation", "trade-off",
+    "tradeoff", "bottleneck", "consistency", "availability", "idempotent", "schema",
+    "migration", "refactored", "optimized", "designed", "implemented", "delivered",
+    "ownership", "stakeholder", "alignment", "impact", "outcome", "team", "user", "users",
   ];
+
+  const answerLower = cleaned.toLowerCase();
+  const alphaWords = rawTokens
+    .map((t) => t.toLowerCase().replace(/[^a-z]/g, ""))
+    .filter((w) => w.length >= 2);
+  const hasVowels = alphaWords.filter((w) => /[aeiouy]/.test(w)).length;
+
+  const questionHits = questionKeywords.filter((kw) => answerLower.includes(kw));
+  const domainHits = domainKeywords.filter((kw) =>
+    new RegExp(`(?:^|\\W)${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|\\W)`, "i").test(
+      answerLower
+    )
+  );
+  const hasMetrics = /\d+%|\d+x|\d+\s*(ms|s|sec|users|requests|rps|qps|engineers|mb|gb)/i.test(
+    cleaned
+  );
+  const hasReasoning =
+    /\b(because|therefore|so that|in order to|trade-?off|compared to|instead of|first|second|then|finally|resulted in|reduced|improved|increased)\b/i.test(
+      cleaned
+    );
+  const isUncertainOrWrong =
+    /\b(i don'?t know|idk|no idea|not sure|skip|n\/a|none|nothing|asdf|qwerty|lorem ipsum)\b/i.test(
+      answerLower
+    );
+
+  const roleLabel = jobTitle || "Role";
+  const outline = `Context (${roleLabel}): State the problem and constraints in 1–2 sentences. Action: Detail the technical or behavioral decision you drove for "${question.slice(0, 65)}..." and why alternatives were rejected. Result: Close with measurable impact and lessons applied.`;
+
+  // Guard 1: Gibberish, placeholder, or ultra-short non-answer (e.g. "abf", "test", "idk")
+  const looksLikeGibberish =
+    wordCount < 5 ||
+    cleaned.length < 20 ||
+    hasVowels === 0 ||
+    (alphaWords.length > 0 && hasVowels / alphaWords.length < 0.5) ||
+    /(.)\1{4,}/.test(answerLower) ||
+    (isUncertainOrWrong && wordCount < 15);
+
+  if (looksLikeGibberish) {
+    const score = wordCount <= 1 || isUncertainOrWrong ? 1 : 1.5;
+    return {
+      score_out_of_10: score,
+      strengths: [
+        "No substantive strengths identified — the submission is too brief or incomplete to evaluate.",
+      ],
+      improvements: [
+        `Your response (${wordCount} word${wordCount === 1 ? "" : "s"}) does not answer the question or demonstrate relevant reasoning.`,
+        questionKeywords.length > 0
+          ? `Address key prompt concepts directly (such as ${questionKeywords.slice(0, 4).join(", ")}).`
+          : "Explain your concrete approach, trade-offs considered, and measurable outcomes.",
+      ],
+      improved_sample_outline: outline,
+    };
+  }
+
+  // Guard 2: Longer text that is completely off-topic / wrong (zero prompt & domain alignment)
+  const relevanceScore = questionHits.length * 1.1 + domainHits.length * 0.55;
+  if (questionHits.length === 0 && domainHits.length === 0) {
+    const score = isUncertainOrWrong ? 1.5 : Math.min(2.5, Math.round((1.5 + Math.min(1, wordCount / 40)) * 10) / 10);
+    return {
+      score_out_of_10: score,
+      strengths: [
+        "Formatted as a multi-word response, though it lacks technical or role-specific alignment with the prompt.",
+      ],
+      improvements: [
+        `The answer appears off-topic or inaccurate for "${question.slice(0, 75)}${question.length > 75 ? "..." : ""}".`,
+        questionKeywords.length > 0
+          ? `Incorporate concrete details around ${questionKeywords.slice(0, 5).join(", ")}, system trade-offs, and results.`
+          : "Connect your answer directly to the prompt using Situation, Action, and measurable Result.",
+      ],
+      improved_sample_outline: outline,
+    };
+  }
+
+  // Substantive evaluation for genuine attempts
+  const depthPoints = Math.min(2.6, wordCount / 14);
+  const relevancePoints = Math.min(2.8, relevanceScore);
+  const reasoningPoints = hasReasoning ? 0.8 : 0;
+  const metricsPoints = hasMetrics ? 1.0 : 0;
+  const rawScore = 2.4 + depthPoints + relevancePoints + reasoningPoints + metricsPoints;
+  const score = Math.min(9.5, Math.max(3, Math.round(rawScore * 10) / 10));
+
+  const strengths: string[] = [];
+  if (questionHits.length > 0) {
+    strengths.push(
+      `Addresses prompt concepts directly (${questionHits.slice(0, 4).join(", ")}).`
+    );
+  } else {
+    strengths.push(
+      `Applies relevant engineering practices (${domainHits.slice(0, 4).join(", ")}).`
+    );
+  }
+  if (hasReasoning) {
+    strengths.push("Explains cause-and-effect reasoning or architectural trade-offs.");
+  }
   if (hasMetrics) {
-    strengths.push("Includes concrete metrics or measurable outcomes.");
+    strengths.push("Includes concrete metrics or quantifiable impact.");
+  }
+  if (wordCount >= 35) {
+    strengths.push("Provides strong explanation depth and context.");
   }
 
   const improvements: string[] = [];
   if (!hasMetrics) {
-    improvements.push("Add quantifiable impact (latency reduction, delivery speed, or reliability metrics).");
+    improvements.push(
+      "Add quantifiable impact (e.g., latency reduction %, throughput gain, or error-rate drop)."
+    );
   }
-  if (wordCount < 45) {
-    improvements.push("Expand on trade-offs considered and your specific ownership using the STAR framework.");
-  } else {
-    improvements.push("Summarize the key takeaway in a crisp closing sentence.");
+  if (!hasReasoning) {
+    improvements.push(
+      "Explicitly explain why you chose this approach over alternatives (trade-offs & failure modes)."
+    );
+  }
+  if (wordCount < 35) {
+    improvements.push(
+      "Expand slightly using the STAR or Requirements -> Design -> Scaling structure for full depth."
+    );
+  }
+  if (questionHits.length === 0 && questionKeywords.length > 0) {
+    improvements.push(
+      `Tie your explanation explicitly back to ${questionKeywords.slice(0, 3).join(", ")}.`
+    );
+  }
+  if (improvements.length === 0) {
+    improvements.push(
+      "Close with one crisp sentence summarizing long-term operational lessons or scalability limits."
+    );
   }
 
   return {
     score_out_of_10: score,
     strengths,
     improvements,
-    improved_sample_outline: `Context (${jobTitle || "Role"}): State the problem and constraints in 1-2 sentences. Action: Detail the technical decision you drove for "${question.slice(0, 60)}..." and why alternatives were rejected. Result: Close with measurable impact and lessons applied.`,
+    improved_sample_outline: outline,
   };
 }
 
-export function syncCompanyBoardInStore(
+function stripHtmlTags(raw: string | undefined | null): string {
+  if (!raw) return "";
+  return raw
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function inferSkillsFromText(text: string): string[] {
+  const lower = text.toLowerCase();
+  const matched = KNOWN_TECH_SKILLS.filter((skill) => {
+    const escaped = skill.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?:^|\\W)${escaped}(?:$|\\W)`, "i").test(lower);
+  });
+  return matched.length > 0 ? matched.slice(0, 8) : ["Software Engineering"];
+}
+
+function isSafePublicHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host.endsWith(".local") ||
+      /^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+type SyncJobCandidate = {
+  source_job_id: string;
+  title: string;
+  description: string;
+  location: string;
+  country: string;
+  city: string | null;
+  workplace_type: string;
+  employment_type: string;
+  required_skills: string[];
+  original_job_url: string;
+  application_url: string;
+  published_at: string;
+};
+
+async function fetchLiveBoardJobs(board: CompanyBoardItem): Promise<SyncJobCandidate[]> {
+  const slug = encodeURIComponent(board.ats_identifier.trim());
+  const provider = board.ats_provider.toLowerCase();
+  const fallbackCountry = board.country || "Worldwide Remote";
+
+  if (provider === "greenhouse") {
+    const res = await fetch(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) throw new Error(`Greenhouse API returned ${res.status}`);
+    const payload = (await res.json()) as { jobs?: Array<Record<string, unknown>> };
+    return (payload.jobs || []).slice(0, 50).map((raw) => {
+      const title = String(raw.title || "Open Role").trim();
+      const loc = String((raw.location as { name?: string } | undefined)?.name || fallbackCountry);
+      const desc = stripHtmlTags(String(raw.content || "")) || `${title} at ${board.company_name}`;
+      const absUrl = String(raw.absolute_url || board.career_page_url || "");
+      return {
+        source_job_id: String(raw.id),
+        title,
+        description: desc.slice(0, 2400),
+        location: loc,
+        country: loc.toLowerCase().includes("remote") ? "Worldwide Remote" : fallbackCountry,
+        city: loc.split(",")[0]?.trim() || null,
+        workplace_type: /remote/i.test(`${loc} ${title}`)
+          ? "remote"
+          : /hybrid/i.test(`${loc} ${title}`)
+            ? "hybrid"
+            : "on_site",
+        employment_type: "full_time",
+        required_skills: inferSkillsFromText(desc),
+        original_job_url: absUrl,
+        application_url: absUrl,
+        published_at: String(raw.first_published || raw.updated_at || nowIso()),
+      };
+    });
+  }
+
+  if (provider === "lever") {
+    const res = await fetch(`https://api.lever.co/v0/postings/${slug}?mode=json`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) throw new Error(`Lever API returned ${res.status}`);
+    const payload = (await res.json()) as Array<Record<string, unknown>>;
+    return (Array.isArray(payload) ? payload : []).slice(0, 50).map((raw) => {
+      const title = String(raw.text || "Open Role").trim();
+      const cats = (raw.categories as { location?: string; commitment?: string } | undefined) || {};
+      const loc = String(cats.location || fallbackCountry);
+      const desc =
+        stripHtmlTags(String(raw.descriptionPlain || raw.description || "")) ||
+        `${title} at ${board.company_name}`;
+      const hosted = String(raw.hostedUrl || "");
+      return {
+        source_job_id: String(raw.id),
+        title,
+        description: desc.slice(0, 2400),
+        location: loc,
+        country: loc.toLowerCase().includes("remote") ? "Worldwide Remote" : fallbackCountry,
+        city: loc.split(",")[0]?.trim() || null,
+        workplace_type: /remote/i.test(`${loc} ${title} ${String(raw.workplaceType || "")}`)
+          ? "remote"
+          : /hybrid/i.test(`${loc} ${title}`)
+            ? "hybrid"
+            : "on_site",
+        employment_type: "full_time",
+        required_skills: inferSkillsFromText(desc),
+        original_job_url: hosted,
+        application_url: String(raw.applyUrl || hosted),
+        published_at: raw.createdAt ? new Date(Number(raw.createdAt)).toISOString() : nowIso(),
+      };
+    });
+  }
+
+  if (provider === "ashby") {
+    const res = await fetch(`https://api.ashbyhq.com/posting-api/job-board/${slug}`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) throw new Error(`Ashby API returned ${res.status}`);
+    const payload = (await res.json()) as { jobs?: Array<Record<string, unknown>> };
+    return (payload.jobs || []).slice(0, 50).map((raw) => {
+      const title = String(raw.title || "Open Role").trim();
+      const loc = String(raw.location || fallbackCountry);
+      const desc =
+        stripHtmlTags(String(raw.descriptionPlain || raw.descriptionHtml || "")) ||
+        `${title} at ${board.company_name}`;
+      const jobUrl = String(raw.jobUrl || "");
+      return {
+        source_job_id: String(raw.id),
+        title,
+        description: desc.slice(0, 2400),
+        location: loc,
+        country: raw.isRemote || /remote/i.test(loc) ? "Worldwide Remote" : fallbackCountry,
+        city: loc.split(",")[0]?.trim() || null,
+        workplace_type: raw.isRemote || /remote/i.test(loc) ? "remote" : "hybrid",
+        employment_type: "full_time",
+        required_skills: inferSkillsFromText(desc),
+        original_job_url: jobUrl,
+        application_url: String(raw.applyUrl || jobUrl),
+        published_at: String(raw.publishedAt || nowIso()),
+      };
+    });
+  }
+
+  if (provider === "career_page") {
+    const targetUrl = (board.career_page_url || board.ats_identifier).trim();
+    if (!isSafePublicHttpUrl(targetUrl)) {
+      throw new Error("Career page URL must be a valid public http(s) URL.");
+    }
+    const res = await fetch(targetUrl, {
+      signal: AbortSignal.timeout(6000),
+      headers: { "User-Agent": "GlobalHireAI-Bot/1.0" },
+    });
+    if (!res.ok) throw new Error(`Career page returned ${res.status}`);
+    const htmlBody = await res.text();
+    const scripts = Array.from(
+      htmlBody.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)
+    );
+    const postings: Array<Record<string, unknown>> = [];
+    const collectPostings = (node: unknown) => {
+      if (Array.isArray(node)) {
+        node.forEach(collectPostings);
+      } else if (node && typeof node === "object") {
+        const rec = node as Record<string, unknown>;
+        const typ = rec["@type"];
+        const types = Array.isArray(typ) ? typ : [typ];
+        if (types.some((t) => typeof t === "string" && t.toLowerCase() === "jobposting")) {
+          postings.push(rec);
+        }
+        if (rec["@graph"]) collectPostings(rec["@graph"]);
+      }
+    };
+    for (const match of scripts) {
+      try {
+        collectPostings(JSON.parse(match[1].trim()));
+      } catch {
+        // ignore invalid JSON-LD blocks
+      }
+    }
+    return postings.slice(0, 50).map((raw, idx) => {
+      const title = String(raw.title || `Role #${idx + 1}`).trim();
+      const desc = stripHtmlTags(String(raw.description || "")) || title;
+      const jobUrl = String(raw.url || targetUrl);
+      const idVal =
+        raw.identifier && typeof raw.identifier === "object"
+          ? (raw.identifier as { value?: string }).value
+          : raw.identifier;
+      return {
+        source_job_id: String(
+          idVal || crypto.createHash("sha256").update(`${board.company_name}|${title}|${jobUrl}`).digest("hex").slice(0, 16)
+        ),
+        title,
+        description: desc.slice(0, 2400),
+        location: fallbackCountry,
+        country: fallbackCountry,
+        city: null,
+        workplace_type: String(raw.jobLocationType || "").toUpperCase() === "TELECOMMUTE" ? "remote" : "hybrid",
+        employment_type: "full_time",
+        required_skills: inferSkillsFromText(desc),
+        original_job_url: jobUrl,
+        application_url: jobUrl,
+        published_at: String(raw.datePosted || nowIso()),
+      };
+    });
+  }
+
+  return [];
+}
+
+export async function syncCompanyBoardInStore(
   board: CompanyBoardItem,
   actor: StoredUser
-): SyncResultItem {
+): Promise<SyncResultItem> {
   const store = getStore();
   if (board.integration_status !== "active") {
     return {
@@ -1542,78 +1904,129 @@ export function syncCompanyBoardInStore(
     };
   }
 
-  const sampleRole = {
-    source_job_id: `${board.ats_provider}-${board.ats_identifier}-sync-1`,
-    title: `Software Engineer — ${board.company_name}`,
-    company_name: board.company_name,
-    description: `Join ${board.company_name} via ${board.ats_provider} board (${board.ats_identifier}) to build high-impact cloud products.`,
-    country: board.country || "Worldwide Remote",
-    location: board.country || "Remote",
-    workplace_type: board.country === "Worldwide Remote" ? "remote" : "hybrid",
-    required_skills: ["TypeScript", "Python", "PostgreSQL", "Docker"],
-  };
+  const demoFallbackSlugs = new Set(["northstarcloud", "vectorforge", "finbridge", "acmecorp"]);
+  let candidates: SyncJobCandidate[] = [];
+  const errors: string[] = [];
 
-  const existingIdx = store.jobs.findIndex(
-    (j) =>
-      j.source_name === board.ats_provider &&
-      j.source_job_id === sampleRole.source_job_id
-  );
+  try {
+    candidates = await fetchLiveBoardJobs(board);
+  } catch (err) {
+    if (!demoFallbackSlugs.has(board.ats_identifier.toLowerCase())) {
+      const msg = err instanceof Error ? err.message : "Failed to fetch live company board.";
+      board.last_error = msg;
+      errors.push(msg);
+      return {
+        board_id: board.id,
+        fetched_count: 0,
+        created_count: 0,
+        updated_count: 0,
+        deduplicated_count: 0,
+        errors,
+      };
+    }
+  }
+
+  if (candidates.length === 0 && demoFallbackSlugs.has(board.ats_identifier.toLowerCase())) {
+    candidates = [
+      {
+        source_job_id: `${board.ats_provider}-${board.ats_identifier}-sync-1`,
+        title: `Software Engineer — ${board.company_name}`,
+        description: `Join ${board.company_name} via ${board.ats_provider} board (${board.ats_identifier}) to build high-impact cloud products.`,
+        location: board.country || "Remote",
+        country: board.country || "Worldwide Remote",
+        city: null,
+        workplace_type: board.country === "Worldwide Remote" ? "remote" : "hybrid",
+        employment_type: "full_time",
+        required_skills: ["TypeScript", "Python", "PostgreSQL", "Docker"],
+        original_job_url: board.career_page_url || `https://example.com/${board.ats_identifier}`,
+        application_url: board.career_page_url || `https://example.com/${board.ats_identifier}/apply`,
+        published_at: nowIso(),
+      },
+    ];
+  }
 
   let created = 0;
   let updated = 0;
-  if (existingIdx >= 0) {
-    store.jobs[existingIdx] = {
-      ...store.jobs[existingIdx],
-      status: "active",
-      published_at: nowIso(),
-    };
-    updated = 1;
-  } else {
-    store.jobs.unshift({
-      id: `job-${crypto.randomUUID()}`,
-      company_id: board.id,
-      title: sampleRole.title,
-      company_name: sampleRole.company_name,
-      description: sampleRole.description,
-      location: sampleRole.location,
-      country: sampleRole.country,
-      city: null,
-      salary_min: 120000,
-      salary_max: 165000,
-      salary_currency: "USD",
-      employment_type: "full_time",
-      workplace_type: sampleRole.workplace_type,
-      required_skills: sampleRole.required_skills,
-      preferred_skills: ["React", "AWS"],
-      experience_min_years: 3,
-      experience_max_years: 7,
-      education_requirements: null,
-      visa_sponsorship: true,
-      source_name: board.ats_provider,
-      source_job_id: sampleRole.source_job_id,
-      original_job_url: board.career_page_url || `https://example.com/${board.ats_identifier}`,
-      application_url: board.career_page_url || `https://example.com/${board.ats_identifier}/apply`,
-      published_at: nowIso(),
-      status: "active",
-      created_at: nowIso(),
-    });
-    created = 1;
+  let deduplicated = 0;
+
+  for (const item of candidates) {
+    const existingIdx = store.jobs.findIndex(
+      (j) =>
+        j.source_name === board.ats_provider &&
+        j.source_job_id === item.source_job_id
+    );
+    if (existingIdx >= 0) {
+      store.jobs[existingIdx] = {
+        ...store.jobs[existingIdx],
+        title: item.title,
+        description: item.description,
+        location: item.location,
+        country: item.country,
+        city: item.city,
+        workplace_type: item.workplace_type,
+        required_skills: item.required_skills,
+        status: "active",
+        published_at: item.published_at || nowIso(),
+      };
+      updated += 1;
+    } else if (
+      store.jobs.some(
+        (j) =>
+          j.company_name.toLowerCase() === board.company_name.toLowerCase() &&
+          j.title.toLowerCase() === item.title.toLowerCase() &&
+          (j.location || "").toLowerCase() === (item.location || "").toLowerCase()
+      )
+    ) {
+      deduplicated += 1;
+    } else {
+      store.jobs.unshift({
+        id: `job-${crypto.randomUUID()}`,
+        company_id: board.id,
+        title: item.title,
+        company_name: board.company_name,
+        description: item.description,
+        location: item.location,
+        country: item.country,
+        city: item.city,
+        salary_min: null,
+        salary_max: null,
+        salary_currency: null,
+        employment_type: item.employment_type,
+        workplace_type: item.workplace_type,
+        required_skills: item.required_skills,
+        preferred_skills: [],
+        experience_min_years: null,
+        experience_max_years: null,
+        education_requirements: null,
+        visa_sponsorship: null,
+        source_name: board.ats_provider,
+        source_job_id: item.source_job_id,
+        original_job_url: item.original_job_url,
+        application_url: item.application_url,
+        published_at: item.published_at || nowIso(),
+        status: "active",
+        created_at: nowIso(),
+      });
+      created += 1;
+    }
   }
 
   board.last_successful_collection_at = nowIso();
   board.last_error = null;
   recordAudit(actor, "admin.board_sync", "company_board", board.id, {
     company_name: board.company_name,
+    fetched: candidates.length,
     created,
     updated,
+    deduplicated,
   });
 
   return {
     board_id: board.id,
-    fetched_count: 1,
+    fetched_count: candidates.length,
     created_count: created,
     updated_count: updated,
-    deduplicated_count: 0,
-    errors: [],
+    deduplicated_count: deduplicated,
+    errors,
   };
 }

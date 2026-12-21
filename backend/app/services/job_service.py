@@ -170,8 +170,13 @@ class JobService:
         fetched: list[NormalizedJob] = []
 
         try:
+            target_identifier = (
+                board.career_page_url or board.ats_identifier
+                if board.ats_provider == "career_page"
+                else board.ats_identifier
+            )
             fetched = await connector.fetch_jobs(
-                company_identifier=board.ats_identifier,
+                company_identifier=target_identifier,
                 company_name=company_name,
                 country_hint=board.country,
             )
@@ -203,6 +208,17 @@ class JobService:
             deduplicated_count=deduped,
             errors=errors,
         )
+
+    async def sync_all_active_boards(self) -> list[SyncResultResponse]:
+        boards = (
+            await self.db.execute(
+                select(CompanyJobBoard).where(CompanyJobBoard.integration_status == "active")
+            )
+        ).scalars().all()
+        results: list[SyncResultResponse] = []
+        for board in boards:
+            results.append(await self.sync_company_board(board.id))
+        return results
 
     async def verify_expired_jobs(self, stale_days: int = 30) -> int:
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)

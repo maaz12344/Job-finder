@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Bookmark, Clock, ExternalLink, MapPin, Search } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch } from "@/lib/api";
-import type { JobListing, JobListResponse, SupportedCountry } from "@/types";
+import type { ApplicationItem, JobListing, JobListResponse, SupportedCountry } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,9 +21,12 @@ export default function JobsPage() {
   const [recentJobs, setRecentJobs] = useState<JobListing[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(24);
   const [loading, setLoading] = useState(true);
   const [countries, setCountries] = useState<SupportedCountry[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [appliedStatusByJob, setAppliedStatusByJob] = useState<Map<string, string>>(new Map());
+  const [hideApplied, setHideApplied] = useState(false);
 
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("");
@@ -44,13 +47,15 @@ export default function JobsPage() {
   const loadCandidateLists = useCallback(async () => {
     if (user?.role !== "candidate") return;
     try {
-      const [sList, rList] = await Promise.all([
+      const [sList, rList, appList] = await Promise.all([
         apiFetch<JobListing[]>("/jobs/saved"),
         apiFetch<JobListing[]>("/jobs/recently-viewed"),
+        apiFetch<ApplicationItem[]>("/applications"),
       ]);
       setSavedJobs(sList);
       setSavedIds(new Set(sList.map((j) => j.id)));
       setRecentJobs(rList);
+      setAppliedStatusByJob(new Map(appList.map((a) => [a.job_id, a.status])));
     } catch {
       // ignore
     }
@@ -63,9 +68,10 @@ export default function JobsPage() {
   const fetchJobs = useCallback(async () => {
     setLoading(true);
     try {
+      const effectivePageSize = hideApplied ? 100 : pageSize;
       const params = new URLSearchParams({
-        page: String(page),
-        page_size: "12",
+        page: String(hideApplied ? 1 : page),
+        page_size: String(effectivePageSize),
         sort_by: sortBy,
       });
       if (query.trim()) params.set("query", query.trim());
@@ -85,7 +91,7 @@ export default function JobsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, query, country, city, skill, salaryMin, workplaceType, employmentType, visaOnly, sortBy]);
+  }, [page, pageSize, hideApplied, query, country, city, skill, salaryMin, workplaceType, employmentType, visaOnly, sortBy]);
 
   useEffect(() => {
     if (tab === "all") {
@@ -104,7 +110,10 @@ export default function JobsPage() {
     }
   };
 
-  const displayedJobs = tab === "saved" ? savedJobs : tab === "recent" ? recentJobs : jobs;
+  const rawDisplayed = tab === "saved" ? savedJobs : tab === "recent" ? recentJobs : jobs;
+  const displayedJobs = hideApplied
+    ? rawDisplayed.filter((j) => !appliedStatusByJob.has(j.id))
+    : rawDisplayed;
 
   return (
     <div className={user ? "w-full space-y-6" : "mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8"}>
@@ -252,6 +261,42 @@ export default function JobsPage() {
                 Visa Sponsorship
               </label>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-2 text-xs text-slate-600">
+              <span>
+                Showing <strong className="tabular-nums text-slate-900">{displayedJobs.length}</strong>{" "}
+                of <strong className="tabular-nums text-slate-900">{total}</strong> active jobs
+              </span>
+              <div className="flex flex-wrap items-center gap-4">
+                {user?.role === "candidate" && (
+                  <label className="flex cursor-pointer items-center gap-2 font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={hideApplied}
+                      onChange={(e) => {
+                        setPage(1);
+                        setHideApplied(e.target.checked);
+                      }}
+                    />
+                    Hide Already Applied ({appliedStatusByJob.size})
+                  </label>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <span>Per page:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPage(1);
+                      setPageSize(Number(e.target.value));
+                    }}
+                    className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-900"
+                  >
+                    <option value={12}>12</option>
+                    <option value={24}>24</option>
+                    <option value={50}>50</option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -288,6 +333,11 @@ export default function JobsPage() {
                       {job.source_name.replace("_", " ")}
                     </Badge>
                     {job.visa_sponsorship && <Badge variant="success">Visa Sponsorship</Badge>}
+                    {appliedStatusByJob.has(job.id) && (
+                      <Badge variant="warning" className="capitalize">
+                        {(appliedStatusByJob.get(job.id) || "applied").replace("_", " ")}
+                      </Badge>
+                    )}
                   </div>
                   <p className="mt-1 text-sm font-medium text-slate-700">{job.company_name}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-slate-500">
@@ -339,7 +389,7 @@ export default function JobsPage() {
         )}
       </div>
 
-      {tab === "all" && total > 12 && (
+      {tab === "all" && !hideApplied && total > pageSize && (
         <div className="mt-6 flex items-center justify-center gap-3">
           <Button
             variant="outline"
@@ -349,11 +399,13 @@ export default function JobsPage() {
           >
             Previous
           </Button>
-          <span className="text-sm text-slate-600">Page {page}</span>
+          <span className="text-sm tabular-nums text-slate-600">
+            Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
+          </span>
           <Button
             variant="outline"
             size="sm"
-            disabled={page * 12 >= total}
+            disabled={page * pageSize >= total}
             onClick={() => setPage((p) => p + 1)}
           >
             Next

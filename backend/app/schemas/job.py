@@ -32,7 +32,7 @@ class CompanyBoardCreate(BaseModel):
     website: str | None = None
     career_page_url: str | None = None
     country: str | None = None
-    ats_provider: str = Field(pattern="^(greenhouse|lever|ashby)$")
+    ats_provider: str = Field(pattern="^(greenhouse|lever|ashby|career_page)$")
     ats_identifier: str = Field(min_length=1, max_length=255)
 
 

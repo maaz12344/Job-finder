@@ -139,6 +139,24 @@ class AIService:
         candidate_answer: str,
         job_title: str,
     ) -> InterviewFeedbackOutput:
+        cleaned = " ".join(candidate_answer.strip().split())
+        tokens = [t for t in cleaned.split(" ") if any(ch.isalnum() for ch in t)]
+        if len(tokens) < 4 or len(cleaned) < 20:
+            return InterviewFeedbackOutput(
+                score_out_of_10=1.0,
+                strengths=[
+                    "No substantive strengths demonstrated — the response is too brief to evaluate."
+                ],
+                improvements=[
+                    f"Your answer ({len(tokens)} word{'s' if len(tokens) != 1 else ''}) does not address the question.",
+                    "Write at least 3–5 concrete sentences explaining your approach, trade-offs, and measurable impact.",
+                ],
+                improved_sample_outline=(
+                    f"Context ({job_title}): State the goal and constraints in 1–2 sentences. "
+                    f"Action: Walk through specific technical decisions for '{question[:70]}'. "
+                    "Result: Close with concrete metrics or reliability improvements."
+                ),
+            )
         prompt = build_interview_feedback_prompt(
             question=question,
             candidate_answer=candidate_answer,

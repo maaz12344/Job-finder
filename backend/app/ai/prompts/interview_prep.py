@@ -24,8 +24,10 @@ Job Description:
 """
 
 
-INTERVIEW_FEEDBACK_SYSTEM_PROMPT = """You are a constructive interview coach.
-Evaluate the candidate's answer objectively and return ONLY valid JSON."""
+INTERVIEW_FEEDBACK_SYSTEM_PROMPT = """You are a strict, constructive technical and behavioral interview coach.
+Evaluate the candidate's answer objectively against what the question actually asks.
+Never invent strengths for gibberish, placeholder text, off-topic answers, or factually wrong claims.
+Return ONLY valid JSON."""
 
 
 def build_interview_feedback_prompt(
@@ -34,10 +36,18 @@ def build_interview_feedback_prompt(
     job_title: str,
 ) -> str:
     return f"""Evaluate this practice interview answer for the role "{job_title}".
+
+Scoring Rubric (0 to 10):
+- 0 to 2: Gibberish, placeholder text (e.g., "abf", "test", "idk"), under 10 words with no substance, completely off-topic, or factually wrong. Do NOT praise or fabricate strengths; state clearly why it fails.
+- 3 to 4: Very vague, missing core requirements of the question, or flawed technical reasoning.
+- 5 to 6: Partially answers the question but lacks depth, trade-offs, structure, or concrete examples.
+- 7 to 8: Strong, accurate, well-structured answer with clear reasoning and relevant details.
+- 9 to 10: Exceptional answer with deep technical/behavioral clarity, trade-offs, and measurable impact.
+
 Return ONLY valid JSON with keys:
 - score_out_of_10: number (0 to 10)
-- strengths: string[]
-- improvements: string[]
+- strengths: string[] (honest strengths; if score <= 2, state that no substantive strengths were demonstrated)
+- improvements: string[] (specific, actionable gaps based on the candidate's actual response)
 - improved_sample_outline: string
 
 Question: {question}

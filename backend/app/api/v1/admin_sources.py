@@ -55,6 +55,14 @@ async def list_company_boards(
     return [CompanyBoardResponse.model_validate(b) for b in boards]
 
 
+@router.post("/company-boards/sync-all", response_model=list[SyncResultResponse])
+async def sync_all_company_boards(
+    current_user: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> list[SyncResultResponse]:
+    return await JobService(db).sync_all_active_boards()
+
+
 @router.post("/company-boards/{board_id}/sync", response_model=SyncResultResponse)
 async def sync_company_board(
     board_id: str,

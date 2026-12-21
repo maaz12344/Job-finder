@@ -1140,11 +1140,19 @@ async function handleRequest(
       return NextResponse.json(board);
     }
 
+    if (path === "/admin/company-boards/sync-all" && method === "POST") {
+      const results = [];
+      for (const board of store.companyBoards.filter((b) => b.integration_status === "active")) {
+        results.push(await syncCompanyBoardInStore(board, user));
+      }
+      return NextResponse.json(results);
+    }
+
     const adminBoardSync = path.match(/^\/admin\/company-boards\/([^/]+)\/sync$/);
     if (adminBoardSync && method === "POST") {
       const board = store.companyBoards.find((b) => b.id === adminBoardSync[1]);
       if (!board) return jsonError("Company board not found.", 404);
-      return NextResponse.json(syncCompanyBoardInStore(board, user));
+      return NextResponse.json(await syncCompanyBoardInStore(board, user));
     }
 
     if (path === "/admin/countries" && method === "GET") {

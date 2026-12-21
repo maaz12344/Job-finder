@@ -220,6 +220,30 @@ test("Candidate resume pipeline, matching, career-page preparation, applications
   assert.equal(interviewPrep.status, 200);
   assert.ok(interviewPrep.json.technical_questions.length >= 1);
 
+  const badFeedback = await api("/ai/interview-feedback", {
+    method: "POST",
+    token: candToken,
+    body: {
+      job_id: topJobId,
+      question: interviewPrep.json.technical_questions[0].question,
+      answer: "abf",
+    },
+  });
+  assert.equal(badFeedback.status, 200);
+  assert.ok(badFeedback.json.score_out_of_10 <= 2);
+
+  const offTopicFeedback = await api("/ai/interview-feedback", {
+    method: "POST",
+    token: candToken,
+    body: {
+      job_id: topJobId,
+      question: interviewPrep.json.technical_questions[0].question,
+      answer: "Apples and bananas are great fruits for breakfast every morning.",
+    },
+  });
+  assert.equal(offTopicFeedback.status, 200);
+  assert.ok(offTopicFeedback.json.score_out_of_10 <= 3);
+
   const feedback = await api("/ai/interview-feedback", {
     method: "POST",
     token: candToken,
