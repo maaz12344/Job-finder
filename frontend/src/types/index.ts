@@ -197,6 +197,23 @@ export interface ApplicationEventItem {
   created_at: string;
 }
 
+export interface PreparedFormField {
+  field_name: string;
+  field_type: string;
+  mapped_value: string | null;
+  requires_manual_input: boolean;
+}
+
+export interface CareerPagePreparationResult {
+  adapter_name: string;
+  application_url: string;
+  status: "ready_for_review" | "manual_action_required";
+  requires_manual_action: boolean;
+  manual_action_reason: string | null;
+  detected_fields: PreparedFormField[];
+  resume_attached: boolean;
+}
+
 export interface ApplicationItem {
   id: string;
   candidate_id: string;
@@ -211,11 +228,23 @@ export interface ApplicationItem {
   cover_letter_text: string | null;
   submission_confirmation: string | null;
   notes: string | null;
+  follow_up_date?: string | null;
+  career_page_prep?: CareerPagePreparationResult | null;
   applied_at: string | null;
   created_at: string;
   updated_at: string;
   job: JobListing;
   events: ApplicationEventItem[];
+}
+
+export interface CoverLetterResponse {
+  job_id: string;
+  cover_letter_text: string;
+}
+
+export interface GeneratedEmailOutput {
+  subject: string;
+  body: string;
 }
 
 export interface InterviewQuestionItem {
@@ -257,4 +286,83 @@ export interface NotificationPreference {
   email_enabled: boolean;
   frequency: "instant" | "daily" | "weekly";
   min_match_score: number;
+}
+
+export interface CompanyProfile {
+  id: string;
+  owner_user_id: string;
+  name: string;
+  website: string | null;
+  career_page_url: string | null;
+  country: string | null;
+  industry: string | null;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RecruiterApplicationItem {
+  id: string;
+  job_id: string;
+  job_title: string;
+  candidate_name: string;
+  candidate_email: string;
+  candidate_headline: string | null;
+  candidate_skills: string[];
+  candidate_experience_years: number | null;
+  channel: string;
+  status: string;
+  cover_letter_text: string | null;
+  applied_at: string | null;
+  updated_at: string;
+}
+
+export interface JobSourceItem {
+  id: string;
+  name: string;
+  source_type: string;
+  base_url: string | null;
+  is_active: boolean;
+  rate_limit_per_minute: number;
+  created_at: string;
+}
+
+export interface CompanyBoardItem {
+  id: string;
+  company_name: string;
+  ats_provider: string;
+  ats_identifier: string;
+  career_page_url: string | null;
+  country: string | null;
+  integration_status: "active" | "disabled";
+  last_successful_collection_at: string | null;
+  last_error: string | null;
+}
+
+export interface SyncResultItem {
+  board_id: string;
+  fetched_count: number;
+  created_count: number;
+  updated_count: number;
+  deduplicated_count: number;
+  errors: string[];
+}
+
+export interface AuditLogItem {
+  id: string;
+  user_id: string | null;
+  user_email: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AdminOverview {
+  total_users: number;
+  active_jobs: number;
+  total_applications: number;
+  active_boards: number;
+  active_countries: number;
 }

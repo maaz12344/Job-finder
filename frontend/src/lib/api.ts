@@ -1,7 +1,7 @@
 import type { TokenResponse } from "@/types";
 
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+  process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 
 const ACCESS_TOKEN_KEY = "jf_access_token";
 const REFRESH_TOKEN_KEY = "jf_refresh_token";

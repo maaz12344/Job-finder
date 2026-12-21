@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
 import type {
@@ -17,12 +18,16 @@ const WORKPLACE_OPTIONS = ["remote", "hybrid", "on_site"];
 const EMPLOYMENT_OPTIONS = ["full_time", "part_time", "contract", "internship"];
 
 export default function CandidateProfilePage() {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const router = useRouter();
 
   const [countries, setCountries] = useState<SupportedCountry[]>([]);
   const [headline, setHeadline] = useState("");
   const [summary, setSummary] = useState("");
+  const [phone, setPhone] = useState("");
+  const [linkedinUrl, setLinkedinUrl] = useState("");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [portfolioUrl, setPortfolioUrl] = useState("");
   const [currentCountry, setCurrentCountry] = useState("");
   const [currentCity, setCurrentCity] = useState("");
   const [experienceYears, setExperienceYears] = useState("");
@@ -40,6 +45,8 @@ export default function CandidateProfilePage() {
   const [requiresVisa, setRequiresVisa] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [deletingData, setDeletingData] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
   useEffect(() => {
@@ -57,6 +64,10 @@ export default function CandidateProfilePage() {
           setCountries(countryList);
           setHeadline(profile.headline || "");
           setSummary(profile.summary || "");
+          setPhone(profile.phone || "");
+          setLinkedinUrl(profile.linkedin_url || "");
+          setGithubUrl(profile.github_url || "");
+          setPortfolioUrl(profile.portfolio_url || "");
           setCurrentCountry(profile.current_country || "");
           setCurrentCity(profile.current_city || "");
           setExperienceYears(
@@ -99,6 +110,10 @@ export default function CandidateProfilePage() {
         body: JSON.stringify({
           headline: headline || null,
           summary: summary || null,
+          phone: phone || null,
+          linkedin_url: linkedinUrl || null,
+          github_url: githubUrl || null,
+          portfolio_url: portfolioUrl || null,
           current_country: currentCountry || null,
           current_city: currentCity || null,
           total_experience_years: experienceYears ? Number(experienceYears) : null,
@@ -128,6 +143,22 @@ export default function CandidateProfilePage() {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDeletePersonalData = async () => {
+    setDeletingData(true);
+    setFeedback(null);
+    try {
+      await apiFetch("/candidates/me/data", { method: "DELETE" });
+      await logout();
+      router.push("/");
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        msg: err instanceof ApiError ? err.message : "Failed to delete personal data.",
+      });
+      setDeletingData(false);
     }
   };
 
@@ -176,6 +207,22 @@ export default function CandidateProfilePage() {
                 className="w-full rounded-lg border border-slate-300 p-3 text-sm focus:border-slate-900 focus:outline-none"
                 placeholder="Brief summary of your experience and goals..."
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Phone</label>
+              <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1-555-0100" />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">LinkedIn URL</label>
+              <Input value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} placeholder="https://linkedin.com/in/..." />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">GitHub URL</label>
+              <Input value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="https://github.com/..." />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Portfolio URL</label>
+              <Input value={portfolioUrl} onChange={(e) => setPortfolioUrl(e.target.value)} placeholder="https://..." />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Current Country</label>
@@ -352,6 +399,49 @@ export default function CandidateProfilePage() {
           </Button>
         </div>
       </form>
+
+      <Card className="mt-8 border-red-200">
+        <CardHeader>
+          <CardTitle className="text-base text-red-700">Privacy &amp; Personal Data Deletion</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4 text-sm text-slate-600">
+          <p>
+            Permanently delete your stored resumes, profile details, email connections, saved jobs,
+            and application drafts.
+          </p>
+          {!confirmDelete ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="mr-1.5 h-4 w-4 text-red-600" />
+              Delete My Data
+            </Button>
+          ) : (
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={deletingData}
+                onClick={() => void handleDeletePersonalData()}
+              >
+                {deletingData ? "Deleting..." : "Confirm Permanent Deletion"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmDelete(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
