@@ -27,6 +27,9 @@ export function Navbar() {
             <Link href="/features" className="hover:text-slate-900">
               Features
             </Link>
+            <Link href="/jobs" className="hover:text-slate-900">
+              Jobs
+            </Link>
             {user?.role === "candidate" && (
               <>
                 <Link href="/dashboard" className="hover:text-slate-900">

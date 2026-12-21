@@ -15,4 +15,8 @@ declare module "lucide-react" {
   export const FileText: typeof Icon;
   export const Trash2: typeof Icon;
   export const Check: typeof Icon;
+  export const Search: typeof Icon;
+  export const MapPin: typeof Icon;
+  export const Bookmark: typeof Icon;
+  export const ExternalLink: typeof Icon;
 }

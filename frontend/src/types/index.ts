@@ -118,3 +118,39 @@ export interface ResumeItem {
   updated_at: string;
   extraction: ResumeExtraction | null;
 }
+
+export interface JobListing {
+  id: string;
+  company_id: string | null;
+  title: string;
+  company_name: string;
+  description: string;
+  location: string | null;
+  country: string | null;
+  city: string | null;
+  salary_min: number | null;
+  salary_max: number | null;
+  salary_currency: string | null;
+  employment_type: string;
+  workplace_type: string;
+  required_skills: string[];
+  preferred_skills: string[];
+  experience_min_years: number | null;
+  experience_max_years: number | null;
+  education_requirements: string | null;
+  visa_sponsorship: boolean | null;
+  source_name: string;
+  source_job_id: string;
+  original_job_url: string;
+  application_url: string;
+  published_at: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface JobListResponse {
+  items: JobListing[];
+  total: number;
+  page: number;
+  page_size: number;
+}

@@ -4,6 +4,15 @@ from app.models.recruiter import RecruiterProfile
 from app.models.country import SupportedCountry
 from app.models.audit import AuditLog
 from app.models.resume import CandidateSkill, Resume, ResumeExtraction, Skill
+from app.models.job import (
+    Company,
+    CompanyJobBoard,
+    Job,
+    JobSkill,
+    JobSource,
+    JobStatus,
+    SavedJob,
+)
 
 __all__ = [
     "User",
@@ -19,4 +28,11 @@ __all__ = [
     "ResumeExtraction",
     "Skill",
     "CandidateSkill",
+    "Company",
+    "JobSource",
+    "CompanyJobBoard",
+    "Job",
+    "JobSkill",
+    "JobStatus",
+    "SavedJob",
 ]
