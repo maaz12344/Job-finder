@@ -8,6 +8,7 @@ from app.api.v1 import (
     auth,
     candidates,
     email_connections,
+    extension,
     health,
     jobs,
     notifications,
@@ -28,3 +29,4 @@ api_router.include_router(recruiter.router)
 api_router.include_router(applications.router)
 api_router.include_router(email_connections.router)
 api_router.include_router(notifications.router)
+api_router.include_router(extension.router)

@@ -28,6 +28,7 @@ import {
   syncCompanyBoardInStore,
   syncMarketFeedsInStore,
 } from "@/lib/mock-store";
+import { CLIPPER_BUNDLE_FILES } from "@/lib/clipper-bundle";
 import type {
   ApplicationItem,
   CompanyBoardItem,
@@ -220,17 +221,22 @@ async function handleRequest(
   // Chrome Extension bundle download
   if (path === "/extension/download" && method === "GET") {
     const extDir = getExtensionDirectory();
-    if (!extDir) {
-      return jsonError("Chrome extension package directory not found.", 404);
-    }
-    const entries = fs
-      .readdirSync(extDir)
-      .filter((name) => !name.startsWith(".") && fs.statSync(nodePath.join(extDir, name)).isFile())
-      .sort()
-      .map((name) => ({
-        name,
-        data: fs.readFileSync(nodePath.join(extDir, name)),
-      }));
+    const entries = extDir
+      ? fs
+          .readdirSync(extDir)
+          .filter((name) => !name.startsWith(".") && fs.statSync(nodePath.join(extDir, name)).isFile())
+          .sort()
+          .map((name) => ({
+            name,
+            data: fs.readFileSync(nodePath.join(extDir, name)),
+          }))
+      : Object.entries(CLIPPER_BUNDLE_FILES)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([name, content]) => ({
+            name,
+            data: Buffer.from(content, "utf8"),
+          }));
+
     const zipBuffer = buildZipArchive(entries);
     return new NextResponse(new Uint8Array(zipBuffer), {
       status: 200,
