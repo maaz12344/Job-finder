@@ -431,7 +431,51 @@ function loadStoreSnapshot(): GlobalStore | null {
       emailConnections: new Map(raw.emailConnections || []),
       notifications: new Map(raw.notifications || []),
       notificationPrefs: new Map(raw.notificationPrefs || []),
-      jobSources: raw.jobSources || [],
+      jobSources: (() => {
+        const list: JobSourceItem[] = raw.jobSources || [];
+        const extras: JobSourceItem[] = [
+          {
+            id: "src-remotive",
+            name: "Remotive Remote Jobs API",
+            source_type: "remotive",
+            base_url: "https://remotive.com/api/remote-jobs",
+            is_active: true,
+            rate_limit_per_minute: 2,
+            created_at: nowIso(),
+          },
+          {
+            id: "src-arbeitnow",
+            name: "Arbeitnow Public Job Board",
+            source_type: "arbeitnow",
+            base_url: "https://www.arbeitnow.com/api/job-board-api",
+            is_active: true,
+            rate_limit_per_minute: 30,
+            created_at: nowIso(),
+          },
+          {
+            id: "src-himalayas",
+            name: "Himalayas Remote Jobs API",
+            source_type: "himalayas",
+            base_url: "https://himalayas.app/jobs/api",
+            is_active: true,
+            rate_limit_per_minute: 30,
+            created_at: nowIso(),
+          },
+          {
+            id: "src-adzuna",
+            name: "Adzuna India & Global API",
+            source_type: "adzuna",
+            base_url: "https://api.adzuna.com/v1/api/jobs",
+            is_active: true,
+            rate_limit_per_minute: 30,
+            created_at: nowIso(),
+          },
+        ];
+        for (const ext of extras) {
+          if (!list.some((s) => s.source_type === ext.source_type)) list.push(ext);
+        }
+        return list;
+      })(),
       companyBoards: raw.companyBoards || [],
       auditLogs: raw.auditLogs || [],
     };
@@ -488,6 +532,42 @@ function initStore(): GlobalStore {
         base_url: "https://api.ashbyhq.com/posting-api",
         is_active: true,
         rate_limit_per_minute: 45,
+        created_at: nowIso(),
+      },
+      {
+        id: "src-remotive",
+        name: "Remotive Remote Jobs API",
+        source_type: "remotive",
+        base_url: "https://remotive.com/api/remote-jobs",
+        is_active: true,
+        rate_limit_per_minute: 2,
+        created_at: nowIso(),
+      },
+      {
+        id: "src-arbeitnow",
+        name: "Arbeitnow Public Job Board",
+        source_type: "arbeitnow",
+        base_url: "https://www.arbeitnow.com/api/job-board-api",
+        is_active: true,
+        rate_limit_per_minute: 30,
+        created_at: nowIso(),
+      },
+      {
+        id: "src-himalayas",
+        name: "Himalayas Remote Jobs API",
+        source_type: "himalayas",
+        base_url: "https://himalayas.app/jobs/api",
+        is_active: true,
+        rate_limit_per_minute: 30,
+        created_at: nowIso(),
+      },
+      {
+        id: "src-adzuna",
+        name: "Adzuna India & Global API",
+        source_type: "adzuna",
+        base_url: "https://api.adzuna.com/v1/api/jobs",
+        is_active: true,
+        rate_limit_per_minute: 30,
         created_at: nowIso(),
       },
     ],
@@ -2029,4 +2109,400 @@ export async function syncCompanyBoardInStore(
     deduplicated_count: deduplicated,
     errors,
   };
+}
+
+function inferCountryFromText(location: string | null | undefined, fallback = "Worldwide Remote"): string {
+  const low = (location || "").toLowerCase();
+  if (!low) return fallback;
+  if (/\b(india|bengaluru|bangalore|hyderabad|mumbai|pune|delhi|noida|gurgaon|gurugram|chennai|kolkata)\b/.test(low)) {
+    return "India";
+  }
+  if (/\b(united states|usa|u\.s\.|san francisco|new york|seattle|austin|boston|chicago|california)\b/.test(low)) {
+    return "United States";
+  }
+  if (/\b(united kingdom|uk|london|manchester)\b/.test(low)) return "United Kingdom";
+  if (/\b(canada|toronto|vancouver|montreal)\b/.test(low)) return "Canada";
+  if (/\b(germany|berlin|munich|hamburg|frankfurt)\b/.test(low)) return "Germany";
+  if (/\b(netherlands|amsterdam|rotterdam)\b/.test(low)) return "Netherlands";
+  if (/\b(australia|sydney|melbourne)\b/.test(low)) return "Australia";
+  if (/\b(singapore)\b/.test(low)) return "Singapore";
+  if (/\b(uae|dubai|abu dhabi)\b/.test(low)) return "UAE";
+  if (/\b(worldwide|anywhere|global|remote)\b/.test(low)) return "Worldwide Remote";
+  return fallback;
+}
+
+export function importJobIntoStore(
+  actor: StoredUser,
+  payload: {
+    title: string;
+    company_name: string;
+    description: string;
+    application_url: string;
+    original_job_url?: string | null;
+    location?: string | null;
+    country?: string | null;
+    city?: string | null;
+    workplace_type?: string | null;
+    employment_type?: string | null;
+    required_skills?: string[];
+    salary_min?: number | null;
+    salary_max?: number | null;
+    salary_currency?: string | null;
+    source_name?: string | null;
+    source_job_id?: string | null;
+  }
+): JobListing {
+  const store = getStore();
+  const title = payload.title.trim();
+  const companyName = payload.company_name.trim();
+  const description = payload.description.trim();
+  const origUrl = (payload.original_job_url || payload.application_url).trim();
+  const applyUrl = payload.application_url.trim();
+  const sourceName = (payload.source_name || "chrome_clipper").trim().toLowerCase();
+  const sourceJobId =
+    payload.source_job_id?.trim() ||
+    crypto
+      .createHash("sha256")
+      .update(`${sourceName}|${origUrl}|${title}|${companyName}`)
+      .digest("hex")
+      .slice(0, 24);
+
+  const loc = payload.location?.trim() || payload.country?.trim() || "Remote";
+  const inferredCountry = payload.country?.trim() || inferCountryFromText(loc, "Worldwide Remote");
+  const city = payload.city?.trim() || (loc.includes(",") ? loc.split(",")[0].trim() : null);
+  const workplaceType =
+    payload.workplace_type && ["remote", "hybrid", "on_site"].includes(payload.workplace_type)
+      ? payload.workplace_type
+      : /remote/i.test(`${loc} ${title}`)
+        ? "remote"
+        : /hybrid/i.test(`${loc} ${title}`)
+          ? "hybrid"
+          : "on_site";
+  const skills =
+    payload.required_skills && payload.required_skills.length > 0
+      ? payload.required_skills
+      : inferSkillsFromText(description);
+
+  const existing = store.jobs.find(
+    (j) =>
+      (j.source_name === sourceName && j.source_job_id === sourceJobId) ||
+      j.original_job_url === origUrl ||
+      (j.company_name.toLowerCase() === companyName.toLowerCase() &&
+        j.title.toLowerCase() === title.toLowerCase() &&
+        (j.location || "").toLowerCase() === loc.toLowerCase())
+  );
+
+  if (existing) {
+    existing.title = title;
+    existing.description = description;
+    existing.required_skills = skills;
+    existing.status = "active";
+    existing.published_at = nowIso();
+    saveStoreSnapshot(store);
+    return existing;
+  }
+
+  const created: JobListing = {
+    id: `job-${crypto.randomUUID()}`,
+    company_id: null,
+    title,
+    company_name: companyName,
+    description: description.slice(0, 6000),
+    location: loc,
+    country: inferredCountry,
+    city,
+    salary_min: payload.salary_min ?? null,
+    salary_max: payload.salary_max ?? null,
+    salary_currency: payload.salary_currency ?? (inferredCountry === "India" ? "INR" : null),
+    employment_type: payload.employment_type || "full_time",
+    workplace_type: workplaceType,
+    required_skills: skills,
+    preferred_skills: [],
+    experience_min_years: null,
+    experience_max_years: null,
+    education_requirements: null,
+    visa_sponsorship: null,
+    source_name: sourceName,
+    source_job_id: sourceJobId,
+    original_job_url: origUrl,
+    application_url: applyUrl,
+    published_at: nowIso(),
+    status: "active",
+    created_at: nowIso(),
+  };
+
+  store.jobs.unshift(created);
+  recordAudit(actor, "job.imported", "job", created.id, {
+    source_name: sourceName,
+    title,
+    company_name: companyName,
+  });
+  return created;
+}
+
+export async function syncMarketFeedsInStore(
+  actor: StoredUser,
+  adzunaCountry = "in"
+): Promise<SyncResultItem[]> {
+  const store = getStore();
+  const results: SyncResultItem[] = [];
+
+  type FeedSpec = {
+    source: string;
+    run: () => Promise<
+      Array<{
+        source_job_id: string;
+        title: string;
+        company_name: string;
+        description: string;
+        location: string;
+        country: string;
+        workplace_type: string;
+        employment_type: string;
+        required_skills: string[];
+        salary_min?: number | null;
+        salary_max?: number | null;
+        salary_currency?: string | null;
+        url: string;
+        published_at: string;
+      }>
+    >;
+  };
+
+  const feeds: FeedSpec[] = [
+    {
+      source: "remotive",
+      run: async () => {
+        const res = await fetch("https://remotive.com/api/remote-jobs?category=software-dev&limit=30", {
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!res.ok) throw new Error(`Remotive API returned ${res.status}`);
+        const json = (await res.json()) as { jobs?: Array<Record<string, unknown>> };
+        return (json.jobs || []).slice(0, 30).map((j) => {
+          const desc = stripHtmlTags(String(j.description || "")) || String(j.title || "");
+          const loc = String(j.candidate_required_location || "Worldwide Remote");
+          return {
+            source_job_id: String(j.id),
+            title: String(j.title || "Remote Engineer"),
+            company_name: String(j.company_name || "Remote Employer"),
+            description: desc.slice(0, 2400),
+            location: loc,
+            country: inferCountryFromText(loc, "Worldwide Remote"),
+            workplace_type: "remote",
+            employment_type: /contract/i.test(String(j.job_type || "")) ? "contract" : "full_time",
+            required_skills: inferSkillsFromText(desc),
+            url: String(j.url || ""),
+            published_at: String(j.publication_date || nowIso()),
+          };
+        });
+      },
+    },
+    {
+      source: "arbeitnow",
+      run: async () => {
+        const res = await fetch("https://www.arbeitnow.com/api/job-board-api", {
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!res.ok) throw new Error(`Arbeitnow API returned ${res.status}`);
+        const json = (await res.json()) as { data?: Array<Record<string, unknown>> };
+        return (json.data || []).slice(0, 30).map((j) => {
+          const desc = stripHtmlTags(String(j.description || "")) || String(j.title || "");
+          const loc = String(j.location || "Europe");
+          const isRemote = Boolean(j.remote);
+          return {
+            source_job_id: String(j.slug || j.url),
+            title: String(j.title || "Engineer"),
+            company_name: String(j.company_name || "Employer"),
+            description: desc.slice(0, 2400),
+            location: loc,
+            country: inferCountryFromText(loc, isRemote ? "Worldwide Remote" : "Germany"),
+            workplace_type: isRemote ? "remote" : /hybrid/i.test(loc) ? "hybrid" : "on_site",
+            employment_type: "full_time",
+            required_skills: inferSkillsFromText(desc),
+            url: String(j.url || ""),
+            published_at: j.created_at
+              ? new Date(Number(j.created_at) * 1000).toISOString()
+              : nowIso(),
+          };
+        });
+      },
+    },
+    {
+      source: "himalayas",
+      run: async () => {
+        const res = await fetch("https://himalayas.app/jobs/api?limit=25", {
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!res.ok) throw new Error(`Himalayas API returned ${res.status}`);
+        const json = (await res.json()) as { jobs?: Array<Record<string, unknown>> };
+        return (json.jobs || []).slice(0, 25).map((j) => {
+          const desc =
+            stripHtmlTags(String(j.description || j.excerpt || "")) || String(j.title || "");
+          const locs = Array.isArray(j.locationRestrictions)
+            ? (j.locationRestrictions as string[])
+            : [];
+          const loc = locs.length > 0 ? locs.slice(0, 3).join(", ") : "Worldwide Remote";
+          return {
+            source_job_id: String(j.guid || j.applicationLink),
+            title: String(j.title || "Remote Role"),
+            company_name: String(j.companyName || "Remote Company"),
+            description: desc.slice(0, 2400),
+            location: loc,
+            country: inferCountryFromText(loc, "Worldwide Remote"),
+            workplace_type: "remote",
+            employment_type: "full_time",
+            required_skills: inferSkillsFromText(desc),
+            salary_min: typeof j.minSalary === "number" ? j.minSalary : null,
+            salary_max: typeof j.maxSalary === "number" ? j.maxSalary : null,
+            salary_currency: typeof j.currency === "string" ? j.currency : null,
+            url: String(j.applicationLink || j.guid || ""),
+            published_at: j.pubDate ? new Date(Number(j.pubDate) * 1000).toISOString() : nowIso(),
+          };
+        });
+      },
+    },
+  ];
+
+  const adzId = process.env.ADZUNA_APP_ID?.trim();
+  const adzKey = process.env.ADZUNA_APP_KEY?.trim();
+  if (adzId && adzKey) {
+    const code = adzunaCountry.toLowerCase() === "uk" ? "gb" : adzunaCountry.toLowerCase();
+    const countryMap: Record<string, [string, string]> = {
+      in: ["India", "INR"],
+      us: ["United States", "USD"],
+      gb: ["United Kingdom", "GBP"],
+      ca: ["Canada", "CAD"],
+      de: ["Germany", "EUR"],
+      nl: ["Netherlands", "EUR"],
+      au: ["Australia", "AUD"],
+      sg: ["Singapore", "SGD"],
+    };
+    const [defaultCountry, defaultCurrency] = countryMap[code] || ["India", "INR"];
+    const targetCode = countryMap[code] ? code : "in";
+    feeds.push({
+      source: "adzuna",
+      run: async () => {
+        const res = await fetch(
+          `https://api.adzuna.com/v1/api/jobs/${targetCode}/search/1?app_id=${encodeURIComponent(adzId)}&app_key=${encodeURIComponent(adzKey)}&results_per_page=25&what=${encodeURIComponent("software engineer developer")}&content-type=application/json`,
+          { signal: AbortSignal.timeout(7000) }
+        );
+        if (!res.ok) throw new Error(`Adzuna API returned ${res.status}`);
+        const json = (await res.json()) as { results?: Array<Record<string, unknown>> };
+        return (json.results || []).slice(0, 25).map((j) => {
+          const desc = stripHtmlTags(String(j.description || "")) || String(j.title || "");
+          const title = stripHtmlTags(String(j.title || "Software Engineer"));
+          const comp = (j.company as { display_name?: string } | undefined)?.display_name || "Employer";
+          const loc =
+            (j.location as { display_name?: string } | undefined)?.display_name || defaultCountry;
+          return {
+            source_job_id: String(j.id || j.redirect_url),
+            title,
+            company_name: comp,
+            description: desc.slice(0, 2400),
+            location: loc,
+            country: inferCountryFromText(loc, defaultCountry),
+            workplace_type: /remote/i.test(`${loc} ${title}`)
+              ? "remote"
+              : /hybrid/i.test(`${loc} ${title}`)
+                ? "hybrid"
+                : "on_site",
+            employment_type: j.contract_type === "contract" ? "contract" : "full_time",
+            required_skills: inferSkillsFromText(desc),
+            salary_min: typeof j.salary_min === "number" ? Math.round(j.salary_min) : null,
+            salary_max: typeof j.salary_max === "number" ? Math.round(j.salary_max) : null,
+            salary_currency: defaultCurrency,
+            url: String(j.redirect_url || ""),
+            published_at: String(j.created || nowIso()),
+          };
+        });
+      },
+    });
+  }
+
+  for (const feed of feeds) {
+    let fetchedCount = 0;
+    let created = 0;
+    let updated = 0;
+    let deduplicated = 0;
+    const errors: string[] = [];
+
+    try {
+      const items = await feed.run();
+      fetchedCount = items.length;
+      for (const item of items) {
+        if (!item.url) continue;
+        const existingIdx = store.jobs.findIndex(
+          (j) => j.source_name === feed.source && j.source_job_id === item.source_job_id
+        );
+        if (existingIdx >= 0) {
+          store.jobs[existingIdx] = {
+            ...store.jobs[existingIdx],
+            title: item.title,
+            description: item.description,
+            location: item.location,
+            country: item.country,
+            required_skills: item.required_skills,
+            status: "active",
+            published_at: item.published_at || nowIso(),
+          };
+          updated += 1;
+        } else if (
+          store.jobs.some(
+            (j) =>
+              j.company_name.toLowerCase() === item.company_name.toLowerCase() &&
+              j.title.toLowerCase() === item.title.toLowerCase() &&
+              (j.location || "").toLowerCase() === item.location.toLowerCase()
+          )
+        ) {
+          deduplicated += 1;
+        } else {
+          store.jobs.unshift({
+            id: `job-${crypto.randomUUID()}`,
+            company_id: null,
+            title: item.title,
+            company_name: item.company_name,
+            description: item.description,
+            location: item.location,
+            country: item.country,
+            city: item.location.includes(",") ? item.location.split(",")[0].trim() : null,
+            salary_min: item.salary_min ?? null,
+            salary_max: item.salary_max ?? null,
+            salary_currency: item.salary_currency ?? null,
+            employment_type: item.employment_type,
+            workplace_type: item.workplace_type,
+            required_skills: item.required_skills,
+            preferred_skills: [],
+            experience_min_years: null,
+            experience_max_years: null,
+            education_requirements: null,
+            visa_sponsorship: null,
+            source_name: feed.source,
+            source_job_id: item.source_job_id,
+            original_job_url: item.url,
+            application_url: item.url,
+            published_at: item.published_at || nowIso(),
+            status: "active",
+            created_at: nowIso(),
+          });
+          created += 1;
+        }
+      }
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : `Failed to sync ${feed.source}`);
+    }
+
+    results.push({
+      source_id: feed.source,
+      fetched_count: fetchedCount,
+      created_count: created,
+      updated_count: updated,
+      deduplicated_count: deduplicated,
+      errors,
+    });
+  }
+
+  recordAudit(actor, "jobs.sync_market_feeds", "job_source", null, {
+    feeds: results.map((r) => ({ source: r.source_id, created: r.created_count, fetched: r.fetched_count })),
+  });
+  return results;
 }

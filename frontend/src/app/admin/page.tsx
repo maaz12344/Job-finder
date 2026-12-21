@@ -53,6 +53,8 @@ export default function AdminConsolePage() {
   const [boardCareerUrl, setBoardCareerUrl] = useState("");
   const [boardCountry, setBoardCountry] = useState("United States");
   const [syncingAll, setSyncingAll] = useState(false);
+  const [feedCountry, setFeedCountry] = useState("in");
+  const [syncingFeeds, setSyncingFeeds] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -185,6 +187,37 @@ export default function AdminConsolePage() {
       setFeedback({ type: "err", msg: err instanceof ApiError ? err.message : "Bulk sync failed." });
     } finally {
       setSyncingAll(false);
+    }
+  };
+
+  const handleSyncMarketFeeds = async () => {
+    setSyncingFeeds(true);
+    setFeedback(null);
+    try {
+      const results = await apiFetch<SyncResultItem[]>(
+        `/admin/job-sources/sync-feeds?country=${encodeURIComponent(feedCountry)}`,
+        { method: "POST" }
+      );
+      const totals = results.reduce(
+        (acc, r) => ({
+          fetched: acc.fetched + r.fetched_count,
+          created: acc.created + r.created_count,
+          updated: acc.updated + r.updated_count,
+        }),
+        { fetched: 0, created: 0, updated: 0 }
+      );
+      setFeedback({
+        type: "ok",
+        msg: `Synced ${results.length} market aggregators (${feedCountry.toUpperCase()}): ${totals.fetched} fetched (${totals.created} created, ${totals.updated} updated).`,
+      });
+      void loadAll();
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        msg: err instanceof ApiError ? err.message : "Market feed sync failed.",
+      });
+    } finally {
+      setSyncingFeeds(false);
     }
   };
 
@@ -356,6 +389,10 @@ export default function AdminConsolePage() {
                       <option value="lever">Lever</option>
                       <option value="ashby">Ashby</option>
                       <option value="career_page">Permitted Career Page</option>
+                      <option value="remotive">Remotive API</option>
+                      <option value="arbeitnow">Arbeitnow API</option>
+                      <option value="himalayas">Himalayas API</option>
+                      <option value="adzuna">Adzuna API (India/Global)</option>
                     </select>
                     <Input
                       placeholder="Base API URL"
@@ -427,8 +464,33 @@ export default function AdminConsolePage() {
           </Card>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-base">Configured Job Sources</CardTitle>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Target Adzuna country"
+                  value={feedCountry}
+                  onChange={(e) => setFeedCountry(e.target.value)}
+                  className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700"
+                >
+                  <option value="in">India (in) + Global</option>
+                  <option value="us">United States (us) + Global</option>
+                  <option value="gb">United Kingdom (gb) + Global</option>
+                  <option value="de">Germany (de) + Global</option>
+                  <option value="ca">Canada (ca) + Global</option>
+                  <option value="au">Australia (au) + Global</option>
+                  <option value="sg">Singapore (sg) + Global</option>
+                </select>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={syncingFeeds}
+                  onClick={() => void handleSyncMarketFeeds()}
+                >
+                  <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${syncingFeeds ? "animate-spin" : ""}`} />
+                  {syncingFeeds ? "Syncing Feeds..." : "Sync Live Market Feeds"}
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               {sources.map((s) => (

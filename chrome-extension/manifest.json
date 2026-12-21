@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "GlobalHire Job Clipper",
+  "version": "1.0.0",
+  "description": "Save open jobs from LinkedIn, Naukri, Indeed, or any company career site directly into GlobalHire AI for matching, tailored emails, and tracking.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost:3000/*",
+    "http://127.0.0.1:3000/*",
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8000/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "GlobalHire Job Clipper"
+  }
+}

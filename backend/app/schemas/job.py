@@ -32,7 +32,9 @@ class CompanyBoardCreate(BaseModel):
     website: str | None = None
     career_page_url: str | None = None
     country: str | None = None
-    ats_provider: str = Field(pattern="^(greenhouse|lever|ashby|career_page)$")
+    ats_provider: str = Field(
+        pattern="^(greenhouse|lever|ashby|career_page|remotive|arbeitnow|himalayas|adzuna)$"
+    )
     ats_identifier: str = Field(min_length=1, max_length=255)
 
 
@@ -112,3 +114,22 @@ class SyncResultResponse(BaseModel):
     updated_count: int
     deduplicated_count: int
     errors: list[str] = Field(default_factory=list)
+
+
+class JobImportRequest(BaseModel):
+    title: str = Field(min_length=2, max_length=255)
+    company_name: str = Field(min_length=1, max_length=255)
+    description: str = Field(min_length=10, max_length=20000)
+    application_url: str = Field(min_length=5, max_length=1000)
+    original_job_url: str | None = Field(default=None, max_length=1000)
+    location: str | None = Field(default=None, max_length=255)
+    country: str | None = Field(default=None, max_length=100)
+    city: str | None = Field(default=None, max_length=100)
+    workplace_type: str = Field(default="hybrid", max_length=50)
+    employment_type: str = Field(default="full_time", max_length=50)
+    required_skills: list[str] = Field(default_factory=list)
+    salary_min: int | None = None
+    salary_max: int | None = None
+    salary_currency: str | None = None
+    source_name: str = Field(default="chrome_clipper", max_length=80)
+    source_job_id: str | None = Field(default=None, max_length=255)

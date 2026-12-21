@@ -340,7 +340,8 @@ export interface CompanyBoardItem {
 }
 
 export interface SyncResultItem {
-  board_id: string;
+  board_id?: string | null;
+  source_id?: string | null;
   fetched_count: number;
   created_count: number;
   updated_count: number;

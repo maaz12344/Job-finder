@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GlobalHire Job Clipper</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">G</div>
+      <div>
+        <div class="brand-name">GlobalHire AI</div>
+        <div class="brand-sub">Job Clipper Extension</div>
+      </div>
+    </div>
+    <button id="toggleSettingsBtn" class="ghost-btn" title="API Settings">Settings</button>
+  </header>
+
+  <main class="container">
+    <!-- Connection / Settings Panel -->
+    <section id="settingsPanel" class="card hidden">
+      <label class="field-label" for="apiBaseInput">GlobalHire API Base URL</label>
+      <input id="apiBaseInput" type="url" value="http://localhost:3000/api/v1" placeholder="http://localhost:3000/api/v1" />
+      <div class="preset-row">
+        <button type="button" class="chip-btn" data-url="http://localhost:3000/api/v1">Localhost :3000</button>
+        <button type="button" class="chip-btn" data-url="http://localhost:8000/api/v1">FastAPI :8000</button>
+      </div>
+      <div class="row-end">
+        <button id="saveSettingsBtn" type="button" class="btn-secondary">Save URL</button>
+      </div>
+    </section>
+
+    <!-- Sign In View -->
+    <section id="authSection" class="card">
+      <h2 class="section-title">Sign in to GlobalHire AI</h2>
+      <p class="muted">Connect your candidate account to clip jobs directly into your dashboard.</p>
+      <form id="loginForm" class="stack">
+        <div>
+          <label class="field-label" for="emailInput">Email</label>
+          <input id="emailInput" type="email" required placeholder="candidate@globalhire.ai" />
+        </div>
+        <div>
+          <label class="field-label" for="passwordInput">Password</label>
+          <input id="passwordInput" type="password" required placeholder="••••••••" />
+        </div>
+        <button type="submit" id="loginBtn" class="btn-primary">Sign In &amp; Connect</button>
+      </form>
+    </section>
+
+    <!-- Connected Clipper Workspace -->
+    <section id="clipperSection" class="hidden stack">
+      <div class="status-bar">
+        <span id="userBadge" class="user-badge">Signed in</span>
+        <button id="logoutBtn" type="button" class="link-btn">Sign Out</button>
+      </div>
+
+      <div class="tabs">
+        <button type="button" id="tabSingle" class="tab-btn active">Current Job</button>
+        <button type="button" id="tabBatch" class="tab-btn">Search Results</button>
+      </div>
+
+      <!-- Single Job Mode -->
+      <div id="singleMode" class="stack">
+        <button id="extractBtn" type="button" class="btn-primary">Extract Job from Current Tab</button>
+
+        <form id="saveJobForm" class="card stack">
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="jobTitle">Job Title *</label>
+              <input id="jobTitle" type="text" required placeholder="e.g. Senior Backend Engineer" />
+            </div>
+            <div>
+              <label class="field-label" for="jobCompany">Company *</label>
+              <input id="jobCompany" type="text" required placeholder="e.g. Razorpay" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="jobLocation">Location</label>
+              <input id="jobLocation" type="text" placeholder="Bengaluru, India" />
+            </div>
+            <div>
+              <label class="field-label" for="jobCountry">Country</label>
+              <input id="jobCountry" type="text" placeholder="India" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="jobWorkplace">Workplace</label>
+              <select id="jobWorkplace">
+                <option value="hybrid">Hybrid</option>
+                <option value="remote">Remote</option>
+                <option value="on_site">On-site</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="jobPortal">Portal Source</label>
+              <input id="jobPortal" type="text" value="chrome_clipper" />
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label" for="jobSkills">Skills (comma-separated)</label>
+            <input id="jobSkills" type="text" placeholder="Python, TypeScript, React, PostgreSQL" />
+          </div>
+
+          <div>
+            <label class="field-label" for="jobUrl">Application / Job URL *</label>
+            <input id="jobUrl" type="url" required placeholder="https://..." />
+          </div>
+
+          <div>
+            <label class="field-label" for="jobDesc">Description *</label>
+            <textarea id="jobDesc" rows="5" required placeholder="Extracted job description..."></textarea>
+          </div>
+
+          <button id="saveJobBtn" type="submit" class="btn-dark">Save Job to GlobalHire AI</button>
+        </form>
+      </div>
+
+      <!-- Batch Visible Search Cards Mode -->
+      <div id="batchMode" class="hidden stack">
+        <p class="muted">
+          Captures only the job cards already loaded on the LinkedIn, Naukri, or Indeed search tab you have open (no background crawling).
+        </p>
+        <button id="scanCardsBtn" type="button" class="btn-primary">Scan Visible Job Cards</button>
+        <div id="cardsList" class="cards-list"></div>
+        <button id="importSelectedBtn" type="button" class="btn-dark hidden">Import Selected Cards</button>
+      </div>
+    </section>
+
+    <div id="feedbackBox" class="feedback hidden"></div>
+    <div id="openLinkWrap" class="hidden center">
+      <a id="openJobLink" href="#" target="_blank" rel="noreferrer" class="open-link">Open in GlobalHire AI &rarr;</a>
+    </div>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import nodePath from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import {
   analyzeResumeText,
@@ -12,6 +14,7 @@ import {
   getOrCreateRecruiterCompany,
   getStore,
   getUserFromAuthHeader,
+  importJobIntoStore,
   issueTokens,
   loginUser,
   prepareCareerPageApplication,
@@ -23,6 +26,7 @@ import {
   saveStoreSnapshot,
   scoreJobForCandidate,
   syncCompanyBoardInStore,
+  syncMarketFeedsInStore,
 } from "@/lib/mock-store";
 import type {
   ApplicationItem,
@@ -84,6 +88,118 @@ function checkRateLimit(req: NextRequest): boolean {
   return true;
 }
 
+function applyCorsHeaders(req: NextRequest, res: NextResponse): NextResponse {
+  const origin = req.headers.get("origin");
+  if (
+    origin &&
+    (/^chrome-extension:\/\/.+$/i.test(origin) ||
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin))
+  ) {
+    res.headers.set("Access-Control-Allow-Origin", origin);
+    res.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    res.headers.set("Vary", "Origin");
+  }
+  return res;
+}
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buf: Buffer): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc = CRC32_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function buildZipArchive(files: Array<{ name: string; data: Buffer }>): Buffer {
+  const localParts: Buffer[] = [];
+  const centralParts: Buffer[] = [];
+  let offset = 0;
+
+  for (const file of files) {
+    const nameBuf = Buffer.from(file.name, "utf8");
+    const crc = crc32(file.data);
+    const size = file.data.length;
+
+    const localHeader = Buffer.alloc(30 + nameBuf.length);
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0, 6);
+    localHeader.writeUInt16LE(0, 8);
+    localHeader.writeUInt16LE(0, 10);
+    localHeader.writeUInt16LE(0x5421, 12);
+    localHeader.writeUInt32LE(crc, 14);
+    localHeader.writeUInt32LE(size, 18);
+    localHeader.writeUInt32LE(size, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+    nameBuf.copy(localHeader, 30);
+
+    localParts.push(localHeader, file.data);
+
+    const centralHeader = Buffer.alloc(46 + nameBuf.length);
+    centralHeader.writeUInt32LE(0x02014b50, 0);
+    centralHeader.writeUInt16LE(20, 4);
+    centralHeader.writeUInt16LE(20, 6);
+    centralHeader.writeUInt16LE(0, 8);
+    centralHeader.writeUInt16LE(0, 10);
+    centralHeader.writeUInt16LE(0, 12);
+    centralHeader.writeUInt16LE(0x5421, 14);
+    centralHeader.writeUInt32LE(crc, 16);
+    centralHeader.writeUInt32LE(size, 20);
+    centralHeader.writeUInt32LE(size, 24);
+    centralHeader.writeUInt16LE(nameBuf.length, 28);
+    centralHeader.writeUInt16LE(0, 30);
+    centralHeader.writeUInt16LE(0, 32);
+    centralHeader.writeUInt16LE(0, 34);
+    centralHeader.writeUInt16LE(0, 36);
+    centralHeader.writeUInt32LE(0, 38);
+    centralHeader.writeUInt32LE(offset, 42);
+    nameBuf.copy(centralHeader, 46);
+
+    centralParts.push(centralHeader);
+    offset += localHeader.length + size;
+  }
+
+  const centralBuffer = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralBuffer.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...localParts, centralBuffer, eocd]);
+}
+
+function getExtensionDirectory(): string | null {
+  const candidates = [
+    nodePath.resolve(process.cwd(), "chrome-extension"),
+    nodePath.resolve(process.cwd(), "..", "chrome-extension"),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+      return dir;
+    }
+  }
+  return null;
+}
+
 async function handleRequest(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> }
@@ -99,6 +215,31 @@ async function handleRequest(
   // Health
   if (path === "/health" && method === "GET") {
     return NextResponse.json({ status: "ok", mode: "in-memory" });
+  }
+
+  // Chrome Extension bundle download
+  if (path === "/extension/download" && method === "GET") {
+    const extDir = getExtensionDirectory();
+    if (!extDir) {
+      return jsonError("Chrome extension package directory not found.", 404);
+    }
+    const entries = fs
+      .readdirSync(extDir)
+      .filter((name) => !name.startsWith(".") && fs.statSync(nodePath.join(extDir, name)).isFile())
+      .sort()
+      .map((name) => ({
+        name,
+        data: fs.readFileSync(nodePath.join(extDir, name)),
+      }));
+    const zipBuffer = buildZipArchive(entries);
+    return new NextResponse(new Uint8Array(zipBuffer), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/zip",
+        "Content-Disposition": 'attachment; filename="globalhire-job-clipper.zip"',
+        "Cache-Control": "no-store",
+      },
+    });
   }
 
   // Countries (active only for public/candidate)
@@ -264,6 +405,68 @@ async function handleRequest(
       .sort((a, b) => b.overall_score - a.overall_score)
       .slice(0, limit);
     return NextResponse.json(matches);
+  }
+
+  if (path === "/jobs/sync-feeds" && method === "POST") {
+    if (!user) return jsonError("Not authenticated.", 401);
+    const countryCode = req.nextUrl.searchParams.get("country") || "in";
+    const results = await syncMarketFeedsInStore(user, countryCode);
+    return NextResponse.json(results);
+  }
+
+  if (path === "/jobs/import" && method === "POST") {
+    if (!user) return jsonError("Not authenticated.", 401);
+    const body = await parseJsonBody<{
+      title?: string;
+      company_name?: string;
+      description?: string;
+      application_url?: string;
+      original_job_url?: string | null;
+      location?: string | null;
+      country?: string | null;
+      city?: string | null;
+      workplace_type?: string | null;
+      employment_type?: string | null;
+      required_skills?: string[];
+      salary_min?: number | null;
+      salary_max?: number | null;
+      salary_currency?: string | null;
+      source_name?: string | null;
+      source_job_id?: string | null;
+    }>(req);
+
+    if (!body.title || body.title.trim().length < 2) {
+      return jsonError("Job title is required.", 422);
+    }
+    if (!body.company_name || body.company_name.trim().length < 1) {
+      return jsonError("Company name is required.", 422);
+    }
+    if (!body.description || body.description.trim().length < 10) {
+      return jsonError("Job description (at least 10 characters) is required.", 422);
+    }
+    if (!body.application_url || !/^https?:\/\//i.test(body.application_url.trim())) {
+      return jsonError("A valid http(s) application_url is required.", 422);
+    }
+
+    const imported = importJobIntoStore(user, {
+      title: body.title,
+      company_name: body.company_name,
+      description: body.description,
+      application_url: body.application_url,
+      original_job_url: body.original_job_url,
+      location: body.location,
+      country: body.country,
+      city: body.city,
+      workplace_type: body.workplace_type,
+      employment_type: body.employment_type,
+      required_skills: Array.isArray(body.required_skills) ? body.required_skills : [],
+      salary_min: typeof body.salary_min === "number" ? body.salary_min : null,
+      salary_max: typeof body.salary_max === "number" ? body.salary_max : null,
+      salary_currency: body.salary_currency,
+      source_name: body.source_name,
+      source_job_id: body.source_job_id,
+    });
+    return NextResponse.json(imported, { status: 201 });
   }
 
   const jobViewMatch = path.match(/^\/jobs\/([^/]+)\/view$/);
@@ -1096,6 +1299,11 @@ async function handleRequest(
       return NextResponse.json(src);
     }
 
+    if (path === "/admin/job-sources/sync-feeds" && method === "POST") {
+      const countryCode = req.nextUrl.searchParams.get("country") || "in";
+      return NextResponse.json(await syncMarketFeedsInStore(user, countryCode));
+    }
+
     if (path === "/admin/company-boards") {
       if (method === "GET") return NextResponse.json(store.companyBoards);
       if (method === "POST") {
@@ -1176,18 +1384,22 @@ async function handleRequest(
   return jsonError(`Endpoint ${method} ${path} not found.`, 404);
 }
 
+export async function OPTIONS(req: NextRequest) {
+  return applyCorsHeaders(req, new NextResponse(null, { status: 204 }));
+}
+
 export async function GET(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
-  return handleRequest(req, context);
+  return applyCorsHeaders(req, await handleRequest(req, context));
 }
 
 export async function POST(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
-  return handleRequest(req, context);
+  return applyCorsHeaders(req, await handleRequest(req, context));
 }
 
 export async function PUT(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
-  return handleRequest(req, context);
+  return applyCorsHeaders(req, await handleRequest(req, context));
 }
 
 export async function DELETE(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
-  return handleRequest(req, context);
+  return applyCorsHeaders(req, await handleRequest(req, context));
 }

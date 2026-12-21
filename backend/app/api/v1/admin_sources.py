@@ -55,6 +55,15 @@ async def list_company_boards(
     return [CompanyBoardResponse.model_validate(b) for b in boards]
 
 
+@router.post("/job-sources/sync-feeds", response_model=list[SyncResultResponse])
+async def sync_market_feeds_admin(
+    country: str = "in",
+    current_user: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> list[SyncResultResponse]:
+    return await JobService(db).sync_market_feeds(adzuna_country=country)
+
+
 @router.post("/company-boards/sync-all", response_model=list[SyncResultResponse])
 async def sync_all_company_boards(
     current_user: User = Depends(require_roles(UserRole.ADMIN)),

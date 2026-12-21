@@ -390,3 +390,75 @@ test("Recruiter portal, Admin governance, and RBAC isolation", async () => {
   assert.equal(auditLogs.status, 200);
   assert.ok(auditLogs.json.length >= 1);
 });
+
+test("Job Clipper extension bundle download, CORS preflight, and portal job import", async () => {
+  // 1. Download Chrome extension ZIP bundle
+  const zipRes = await fetch(`${API_BASE}/extension/download`, {
+    headers: { "x-forwarded-for": TEST_CLIENT_IP },
+  });
+  assert.equal(zipRes.status, 200);
+  assert.equal(zipRes.headers.get("content-type"), "application/zip");
+  const zipBytes = Buffer.from(await zipRes.arrayBuffer());
+  assert.equal(zipBytes.subarray(0, 2).toString("utf8"), "PK");
+  assert.ok(zipBytes.includes(Buffer.from("manifest.json", "utf8")));
+  assert.ok(zipBytes.includes(Buffer.from("extractor.js", "utf8")));
+
+  // 2. Chrome extension CORS preflight
+  const corsRes = await fetch(`${API_BASE}/jobs/import`, {
+    method: "OPTIONS",
+    headers: {
+      "x-forwarded-for": TEST_CLIENT_IP,
+      Origin: "chrome-extension://testclipperextensionid1234",
+    },
+  });
+  assert.equal(corsRes.status, 204);
+  assert.equal(
+    corsRes.headers.get("access-control-allow-origin"),
+    "chrome-extension://testclipperextensionid1234"
+  );
+
+  // 3. Authenticated job import from Naukri India + validation check
+  const candLogin = await api("/auth/login", {
+    method: "POST",
+    body: { email: "candidate@globalhire.ai", password: "password123" },
+  });
+  assert.equal(candLogin.status, 200);
+  const token = candLogin.json.access_token;
+
+  const badImport = await api("/jobs/import", {
+    method: "POST",
+    token,
+    body: {
+      title: "Backend Engineer",
+      company_name: "TestCorp",
+      description: "Build APIs with Python and FastAPI.",
+      application_url: "not-a-valid-url",
+    },
+  });
+  assert.equal(badImport.status, 422);
+
+  const uniqueTitle = `Staff FastAPI Architect ${Date.now()}`;
+  const goodImport = await api("/jobs/import", {
+    method: "POST",
+    token,
+    body: {
+      title: uniqueTitle,
+      company_name: "Flipkart Cloud",
+      location: "Bengaluru, Karnataka, India",
+      source_name: "naukri",
+      application_url: `https://www.naukri.com/job-listings-${Date.now()}`,
+      description: "Design distributed microservices using Python, FastAPI, PostgreSQL, Docker, and Kubernetes.",
+    },
+  });
+  assert.equal(goodImport.status, 201);
+  assert.equal(goodImport.json.country, "India");
+  assert.equal(goodImport.json.salary_currency, "INR");
+  assert.equal(goodImport.json.source_name, "naukri");
+  assert.ok(goodImport.json.required_skills.includes("Python"));
+
+  const searchImported = await api(
+    `/jobs?country=India&query=${encodeURIComponent(uniqueTitle)}`
+  );
+  assert.equal(searchImported.status, 200);
+  assert.ok(searchImported.json.items.some((j) => j.id === goodImport.json.id));
+});

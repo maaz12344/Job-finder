@@ -1,14 +1,23 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.collectors.base import NormalizedJob, compute_dedup_hash
+from app.collectors.base import (
+    NormalizedJob,
+    compute_dedup_hash,
+    extract_skills_from_text,
+    infer_country_and_city,
+    infer_workplace_type,
+)
 from app.collectors.registry import get_connector
+from app.core.config import get_settings
 from app.models.job import Company, CompanyJobBoard, Job, JobSource, JobStatus
 from app.repositories.job_repository import JobRepository
 from app.schemas.job import (
     CompanyBoardCreate,
+    JobImportRequest,
     JobSearchFilters,
     JobSourceCreate,
     SyncResultResponse,
@@ -219,6 +228,109 @@ class JobService:
         for board in boards:
             results.append(await self.sync_company_board(board.id))
         return results
+
+    async def sync_market_feeds(self, adzuna_country: str = "in") -> list[SyncResultResponse]:
+        settings = get_settings()
+        feeds: list[tuple[str, str, str | None]] = [
+            ("remotive", "software-dev", "Worldwide Remote"),
+            ("arbeitnow", "all", None),
+            ("himalayas", "all", "Worldwide Remote"),
+        ]
+        if settings.ADZUNA_APP_ID and settings.ADZUNA_APP_KEY:
+            feeds.append(("adzuna", adzuna_country, "India" if adzuna_country == "in" else None))
+
+        results: list[SyncResultResponse] = []
+        for provider, identifier, country_hint in feeds:
+            connector = get_connector(provider)
+            created = updated = deduped = 0
+            fetched: list[NormalizedJob] = []
+            errors: list[str] = []
+            try:
+                fetched = await connector.fetch_jobs(
+                    company_identifier=identifier,
+                    company_name=None,
+                    country_hint=country_hint,
+                )
+                for item in fetched:
+                    outcome = await self.upsert_normalized_job(item)
+                    if outcome == "created":
+                        created += 1
+                    elif outcome == "updated":
+                        updated += 1
+                    else:
+                        deduped += 1
+            except Exception as exc:
+                errors.append(str(exc))
+
+            await self.db.commit()
+            results.append(
+                SyncResultResponse(
+                    source_id=provider,
+                    fetched_count=len(fetched),
+                    created_count=created,
+                    updated_count=updated,
+                    deduplicated_count=deduped,
+                    errors=errors,
+                )
+            )
+        return results
+
+    async def import_single_job(self, payload: JobImportRequest) -> Job:
+        url = payload.original_job_url or payload.application_url
+        if not (url.startswith("http://") or url.startswith("https://")):
+            raise HTTPException(
+                status_code=422, detail="Job URL must start with http:// or https://."
+            )
+        country, city = infer_country_and_city(
+            payload.location, fallback_country=payload.country
+        )
+        workplace_type = infer_workplace_type(
+            payload.location, payload.title, explicit=payload.workplace_type
+        )
+        skills = (
+            payload.required_skills
+            if payload.required_skills
+            else extract_skills_from_text(payload.description)
+        )
+        ext_id = (
+            payload.source_job_id
+            or hashlib.sha256(
+                f"{payload.source_name}|{url}|{payload.title}|{payload.company_name}".encode("utf-8")
+            ).hexdigest()[:24]
+        )
+        normalized = NormalizedJob(
+            title=payload.title.strip(),
+            company_name=payload.company_name.strip(),
+            description=payload.description.strip(),
+            location=payload.location,
+            country=payload.country or country,
+            city=payload.city or city,
+            salary_min=payload.salary_min,
+            salary_max=payload.salary_max,
+            salary_currency=payload.salary_currency,
+            employment_type=payload.employment_type or "full_time",
+            workplace_type=workplace_type,
+            required_skills=skills,
+            source_name=payload.source_name or "chrome_clipper",
+            source_job_id=ext_id,
+            original_job_url=url,
+            application_url=payload.application_url,
+            published_at=datetime.now(timezone.utc),
+        )
+        await self.upsert_normalized_job(normalized)
+        await self.db.commit()
+        existing = await self.repo.get_by_source_and_external_id(
+            normalized.source_name, normalized.source_job_id
+        )
+        if existing:
+            return existing
+        dup = await self.repo.get_by_dedup_hash_or_url(
+            compute_dedup_hash(normalized.company_name, normalized.title, normalized.location),
+            url,
+        )
+        if dup:
+            return dup
+        raise HTTPException(status_code=500, detail="Imported job could not be retrieved.")
 
     async def verify_expired_jobs(self, stale_days: int = 30) -> int:
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)

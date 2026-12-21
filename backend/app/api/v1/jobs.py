@@ -1,11 +1,17 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_roles
+from app.api.deps import get_current_user, require_roles
 from app.core.database import get_db
 from app.models.user import User, UserRole
 from app.schemas.auth import MessageResponse
-from app.schemas.job import JobListResponse, JobResponse, JobSearchFilters
+from app.schemas.job import (
+    JobImportRequest,
+    JobListResponse,
+    JobResponse,
+    JobSearchFilters,
+    SyncResultResponse,
+)
 from app.schemas.matching import JobMatchResponse
 from app.services.job_service import JobService
 from app.services.matching_service import MatchingService
@@ -86,6 +92,25 @@ async def list_saved_jobs(
 ) -> list[JobResponse]:
     jobs = await JobService(db).list_saved_jobs_for_user(current_user.id)
     return [JobResponse.model_validate(j) for j in jobs]
+
+
+@router.post("/import", response_model=JobResponse, status_code=201)
+async def import_clipped_job(
+    payload: JobImportRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> JobResponse:
+    job = await JobService(db).import_single_job(payload)
+    return JobResponse.model_validate(job)
+
+
+@router.post("/sync-feeds", response_model=list[SyncResultResponse])
+async def sync_public_market_feeds(
+    country: str = Query(default="in"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[SyncResultResponse]:
+    return await JobService(db).sync_market_feeds(adzuna_country=country)
 
 
 @router.get("/{job_id}", response_model=JobResponse)

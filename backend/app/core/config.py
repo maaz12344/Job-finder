@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     MATCH_WEIGHT_LOCATION: float = 0.10
     MATCH_WEIGHT_OTHER: float = 0.15
 
+    # Optional Job Aggregator APIs (Adzuna India & Global)
+    ADZUNA_APP_ID: str = ""
+    ADZUNA_APP_KEY: str = ""
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
