@@ -217,3 +217,44 @@ export interface ApplicationItem {
   job: JobListing;
   events: ApplicationEventItem[];
 }
+
+export interface InterviewQuestionItem {
+  question: string;
+  focus_area: string;
+  suggested_structure: string;
+}
+
+export interface InterviewPrepOutput {
+  technical_questions: InterviewQuestionItem[];
+  hr_questions: InterviewQuestionItem[];
+  role_specific_questions: InterviewQuestionItem[];
+  scenario_questions: InterviewQuestionItem[];
+}
+
+export interface InterviewFeedbackOutput {
+  score_out_of_10: number;
+  strengths: string[];
+  improvements: string[];
+  improved_sample_outline: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  user_id: string;
+  category: string;
+  title: string;
+  message: string;
+  link: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationPreference {
+  id: string;
+  user_id: string;
+  in_app_enabled: boolean;
+  email_enabled: boolean;
+  frequency: "instant" | "daily" | "weekly";
+  min_match_score: number;
+}

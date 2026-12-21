@@ -14,6 +14,12 @@ from app.schemas.application import (
     GeneratedEmailOutput,
 )
 from app.schemas.matching import JobMatchRequest, JobMatchResponse
+from app.schemas.phase6 import (
+    InterviewFeedbackOutput,
+    InterviewFeedbackRequest,
+    InterviewPrepOutput,
+    InterviewPrepRequest,
+)
 from app.schemas.resume import RawResumeAnalysisRequest
 from app.services.candidate_service import CandidateService
 from app.services.matching_service import MatchingService
@@ -87,6 +93,48 @@ async def generate_cover_letter(
         raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc
 
 
+@router.post("/interview-preparation", response_model=InterviewPrepOutput)
+async def generate_interview_preparation(
+    payload: InterviewPrepRequest,
+    current_user: User = Depends(require_roles(UserRole.CANDIDATE)),
+    db: AsyncSession = Depends(get_db),
+) -> InterviewPrepOutput:
+    job = (await db.execute(select(Job).where(Job.id == payload.job_id))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    profile = await CandidateService(db).get_or_create_profile(current_user.id)
+    try:
+        return await AIService().generate_interview_prep(
+            job_title=job.title,
+            company_name=job.company_name,
+            job_description=job.description,
+            candidate_skills=profile.technical_skills,
+        )
+    except AIServiceError as exc:
+        raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc
+
+
+@router.post("/interview-feedback", response_model=InterviewFeedbackOutput)
+async def evaluate_interview_answer(
+    payload: InterviewFeedbackRequest,
+    current_user: User = Depends(require_roles(UserRole.CANDIDATE)),
+    db: AsyncSession = Depends(get_db),
+) -> InterviewFeedbackOutput:
+    role_title = payload.role_title
+    if payload.job_id:
+        job = (await db.execute(select(Job).where(Job.id == payload.job_id))).scalar_one_or_none()
+        if job:
+            role_title = job.title
+    try:
+        return await AIService().evaluate_interview_answer(
+            question=payload.question,
+            candidate_answer=payload.answer,
+            job_title=role_title,
+        )
+    except AIServiceError as exc:
+        raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc
+
+
 @router.post("/application-email", response_model=GeneratedEmailOutput)
 async def generate_application_email(
     payload: ApplicationEmailGenRequest,
@@ -104,6 +152,48 @@ async def generate_application_email(
             job_title=job.title,
             company_name=job.company_name,
             cover_letter_excerpt=profile.summary or job.description[:400],
+        )
+    except AIServiceError as exc:
+        raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc
+
+
+@router.post("/interview-preparation", response_model=InterviewPrepOutput)
+async def generate_interview_preparation(
+    payload: InterviewPrepRequest,
+    current_user: User = Depends(require_roles(UserRole.CANDIDATE)),
+    db: AsyncSession = Depends(get_db),
+) -> InterviewPrepOutput:
+    job = (await db.execute(select(Job).where(Job.id == payload.job_id))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    profile = await CandidateService(db).get_or_create_profile(current_user.id)
+    try:
+        return await AIService().generate_interview_prep(
+            job_title=job.title,
+            company_name=job.company_name,
+            job_description=job.description,
+            candidate_skills=profile.technical_skills,
+        )
+    except AIServiceError as exc:
+        raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc
+
+
+@router.post("/interview-feedback", response_model=InterviewFeedbackOutput)
+async def evaluate_interview_answer(
+    payload: InterviewFeedbackRequest,
+    current_user: User = Depends(require_roles(UserRole.CANDIDATE)),
+    db: AsyncSession = Depends(get_db),
+) -> InterviewFeedbackOutput:
+    role_title = payload.role_title
+    if payload.job_id:
+        job = (await db.execute(select(Job).where(Job.id == payload.job_id))).scalar_one_or_none()
+        if job:
+            role_title = job.title
+    try:
+        return await AIService().evaluate_interview_answer(
+            question=payload.question,
+            candidate_answer=payload.answer,
+            job_title=role_title,
         )
     except AIServiceError as exc:
         raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc

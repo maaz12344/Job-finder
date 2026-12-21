@@ -9,11 +9,18 @@ from app.ai.prompts.candidate_profiling import (
     CANDIDATE_PROFILING_SYSTEM_PROMPT,
     build_candidate_profiling_prompt,
 )
+from app.ai.prompts.interview_prep import (
+    INTERVIEW_FEEDBACK_SYSTEM_PROMPT,
+    INTERVIEW_PREP_SYSTEM_PROMPT,
+    build_interview_feedback_prompt,
+    build_interview_prep_prompt,
+)
 from app.ai.prompts.resume_extraction import (
     RESUME_EXTRACTION_SYSTEM_PROMPT,
     build_resume_extraction_prompt,
 )
 from app.schemas.application import GeneratedEmailOutput
+from app.schemas.phase6 import InterviewFeedbackOutput, InterviewPrepOutput
 from app.schemas.resume import AICandidateProfileOutput, ResumeStructuredData
 
 
@@ -89,4 +96,40 @@ class AIService:
             prompt=prompt,
             response_model=GeneratedEmailOutput,
             system_prompt=EMAIL_GENERATION_SYSTEM_PROMPT,
+        )
+
+    async def generate_interview_prep(
+        self,
+        job_title: str,
+        company_name: str,
+        job_description: str,
+        candidate_skills: list[str],
+    ) -> InterviewPrepOutput:
+        prompt = build_interview_prep_prompt(
+            job_title=job_title,
+            company_name=company_name,
+            job_description=job_description,
+            candidate_skills=candidate_skills,
+        )
+        return await self.client.generate_structured(
+            prompt=prompt,
+            response_model=InterviewPrepOutput,
+            system_prompt=INTERVIEW_PREP_SYSTEM_PROMPT,
+        )
+
+    async def evaluate_interview_answer(
+        self,
+        question: str,
+        candidate_answer: str,
+        job_title: str,
+    ) -> InterviewFeedbackOutput:
+        prompt = build_interview_feedback_prompt(
+            question=question,
+            candidate_answer=candidate_answer,
+            job_title=job_title,
+        )
+        return await self.client.generate_structured(
+            prompt=prompt,
+            response_model=InterviewFeedbackOutput,
+            system_prompt=INTERVIEW_FEEDBACK_SYSTEM_PROMPT,
         )

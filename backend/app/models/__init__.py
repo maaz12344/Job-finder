@@ -21,6 +21,7 @@ from app.models.application import (
     ApplicationStatus,
     EmailConnection,
 )
+from app.models.automation import AutomationTask, Notification, NotificationPreference
 
 __all__ = [
     "User",
@@ -51,4 +52,7 @@ __all__ = [
     "ApplicationEvent",
     "ApplicationStatus",
     "EmailConnection",
+    "Notification",
+    "NotificationPreference",
+    "AutomationTask",
 ]

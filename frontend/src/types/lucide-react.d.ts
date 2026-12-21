@@ -22,4 +22,6 @@ declare module "lucide-react" {
   export const Mail: typeof Icon;
   export const Send: typeof Icon;
   export const XCircle: typeof Icon;
+  export const Bell: typeof Icon;
+  export const MessageSquare: typeof Icon;
 }
