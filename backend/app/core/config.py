@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 10
     LOG_LEVEL: str = "INFO"
 
+    # Configurable Hybrid Matching Weights (must sum to 1.0)
+    MATCH_WEIGHT_SKILLS: float = 0.35
+    MATCH_WEIGHT_EXPERIENCE: float = 0.20
+    MATCH_WEIGHT_ROLE: float = 0.15
+    MATCH_WEIGHT_EDUCATION: float = 0.05
+    MATCH_WEIGHT_LOCATION: float = 0.10
+    MATCH_WEIGHT_OTHER: float = 0.15
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]

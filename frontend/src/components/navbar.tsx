@@ -35,6 +35,9 @@ export function Navbar() {
                 <Link href="/dashboard" className="hover:text-slate-900">
                   Dashboard
                 </Link>
+                <Link href="/dashboard/recommended" className="hover:text-slate-900">
+                  Recommended
+                </Link>
                 <Link href="/dashboard/resumes" className="hover:text-slate-900">
                   Resumes
                 </Link>

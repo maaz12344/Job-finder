@@ -6,7 +6,9 @@ from app.core.database import get_db
 from app.models.user import User, UserRole
 from app.schemas.auth import MessageResponse
 from app.schemas.job import JobListResponse, JobResponse, JobSearchFilters
+from app.schemas.matching import JobMatchResponse
 from app.services.job_service import JobService
+from app.services.matching_service import MatchingService
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
@@ -62,6 +64,19 @@ async def search_jobs(
         page=filters.page,
         page_size=filters.page_size,
     )
+
+
+@router.get("/recommended", response_model=list[JobMatchResponse])
+async def get_recommended_jobs(
+    limit: int = Query(default=20, ge=1, le=50),
+    use_embeddings: bool = True,
+    current_user: User = Depends(require_roles(UserRole.CANDIDATE)),
+    db: AsyncSession = Depends(get_db),
+) -> list[JobMatchResponse]:
+    matches = await MatchingService(db).compute_recommended_jobs(
+        current_user.id, limit=limit, use_embeddings=use_embeddings
+    )
+    return [JobMatchResponse.model_validate(m) for m in matches]
 
 
 @router.get("/saved", response_model=list[JobResponse])

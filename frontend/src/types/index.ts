@@ -154,3 +154,25 @@ export interface JobListResponse {
   page: number;
   page_size: number;
 }
+
+export interface JobMatchItem {
+  id: string;
+  candidate_id: string;
+  job_id: string;
+  overall_score: number;
+  skills_score: number;
+  experience_score: number;
+  role_score: number;
+  education_score: number;
+  location_score: number;
+  other_score: number;
+  semantic_similarity: number | null;
+  matching_skills: string[];
+  missing_skills: string[];
+  experience_compatibility: string;
+  location_compatibility: string;
+  recommendation_reasons: string[];
+  disclaimer: string;
+  updated_at: string;
+  job: JobListing;
+}
