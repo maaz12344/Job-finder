@@ -193,10 +193,24 @@ test("Candidate resume pipeline, matching, career-page preparation, applications
   const coverLetter = await api("/ai/cover-letter", {
     method: "POST",
     token: candToken,
-    body: { job_id: topJobId },
+    body: { job_id: topJobId, tone: "technical" },
   });
   assert.equal(coverLetter.status, 200);
   assert.ok(coverLetter.json.cover_letter_text.includes("Priya Nair"));
+
+  const tailoredEmail = await api("/ai/application-email", {
+    method: "POST",
+    token: candToken,
+    body: {
+      job_id: topJobId,
+      tone: "technical",
+      custom_focus: "Cut FastAPI p95 latency by 40%",
+    },
+  });
+  assert.equal(tailoredEmail.status, 200);
+  assert.ok(tailoredEmail.json.subject.includes("Priya Nair"));
+  assert.ok(tailoredEmail.json.body.includes("Cut FastAPI p95 latency by 40%"));
+  assert.ok(tailoredEmail.json.body.includes("Core Stack Alignment"));
 
   const interviewPrep = await api("/ai/interview-preparation", {
     method: "POST",

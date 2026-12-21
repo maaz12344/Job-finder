@@ -740,22 +740,38 @@ async function handleRequest(
   }
 
   if (path === "/ai/cover-letter" && method === "POST") {
-    const body = await parseJsonBody<{ job_id?: string }>(req);
+    const body = await parseJsonBody<{
+      job_id?: string;
+      tone?: "executive" | "technical" | "concise";
+      custom_focus?: string;
+    }>(req);
     const job = store.jobs.find((j) => j.id === body.job_id);
     if (!job) return jsonError("Job not found.", 404);
     const profile = getOrCreateProfile(user.id);
     return NextResponse.json({
       job_id: job.id,
-      cover_letter_text: generateCoverLetter(user, profile, job),
+      cover_letter_text: generateCoverLetter(user, profile, job, {
+        tone: body.tone,
+        customFocus: body.custom_focus,
+      }),
     });
   }
 
   if (path === "/ai/application-email" && method === "POST") {
-    const body = await parseJsonBody<{ job_id?: string }>(req);
+    const body = await parseJsonBody<{
+      job_id?: string;
+      tone?: "executive" | "technical" | "concise";
+      custom_focus?: string;
+    }>(req);
     const job = store.jobs.find((j) => j.id === body.job_id);
     if (!job) return jsonError("Job not found.", 404);
     const profile = getOrCreateProfile(user.id);
-    return NextResponse.json(generateApplicationEmail(user, profile, job));
+    return NextResponse.json(
+      generateApplicationEmail(user, profile, job, {
+        tone: body.tone,
+        customFocus: body.custom_focus,
+      })
+    );
   }
 
   if (path === "/ai/interview-preparation" && method === "POST") {

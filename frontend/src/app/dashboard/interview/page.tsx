@@ -86,15 +86,17 @@ export default function InterviewPrepPage() {
   if (loading || !user) return null;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
-        <MessageSquare className="h-5 w-5 text-indigo-600" />
-        AI Interview Preparation
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Generate role-specific technical, HR, and scenario questions using Ollama and receive
-        structured feedback on your practice answers.
-      </p>
+    <div className="w-full space-y-6">
+      <div className="border-b border-slate-200 pb-5">
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900">
+          <MessageSquare className="h-5 w-5 text-blue-600" />
+          AI Interview Preparation
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Generate role-specific technical, HR, and scenario questions using Ollama and receive
+          structured feedback on your practice answers.
+        </p>
+      </div>
 
       {error && (
         <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">

@@ -76,7 +76,7 @@ export default function CandidateDashboardPage() {
 
   if (loading || fetching || !user) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-12 text-sm text-slate-500">
+      <div className="w-full py-12 text-sm text-slate-500">
         Loading your candidate workspace...
       </div>
     );
@@ -86,23 +86,25 @@ export default function CandidateDashboardPage() {
   const submittedApps = apps.filter((a) => a.status === "applied" || a.status === "under_review" || a.status === "interview_scheduled" || a.status === "offer_received").length;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="w-full space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Welcome, {user.full_name}</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Welcome back, {user.full_name}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
             {profile?.headline || "Complete your profile and preferences to start matching."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/dashboard/resumes">
-            <Button variant="outline">
+            <Button variant="outline" size="sm">
               <FileText className="mr-2 h-4 w-4" />
               Resumes ({resumes.length})
             </Button>
           </Link>
           <Link href="/dashboard/profile">
-            <Button>
+            <Button variant="primary" size="sm">
               <Settings className="mr-2 h-4 w-4" />
               Edit Profile &amp; Preferences
             </Button>
@@ -112,13 +114,13 @@ export default function CandidateDashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link href="/dashboard/recommended">
-          <Card className="transition-shadow hover:shadow-md">
+          <Card className="transition-colors hover:border-slate-300">
             <CardContent className="p-4">
               <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                <Sparkles className="h-3.5 w-3.5 text-blue-600" />
                 Top Match Score
               </p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">
+              <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
                 {topMatches[0] ? `${topMatches[0].overall_score}%` : "—"}
               </p>
             </CardContent>

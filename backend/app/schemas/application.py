@@ -12,6 +12,8 @@ class GeneratedEmailOutput(BaseModel):
 
 class CoverLetterRequest(BaseModel):
     job_id: str
+    tone: str = Field(default="executive", pattern="^(executive|technical|concise)$")
+    custom_focus: str | None = Field(default=None, max_length=500)
 
 
 class CoverLetterResponse(BaseModel):
@@ -21,6 +23,8 @@ class CoverLetterResponse(BaseModel):
 
 class ApplicationEmailGenRequest(BaseModel):
     job_id: str
+    tone: str = Field(default="executive", pattern="^(executive|technical|concise)$")
+    custom_focus: str | None = Field(default=None, max_length=500)
 
 
 class EmailConnectionCreate(BaseModel):

@@ -87,6 +87,8 @@ async def generate_cover_letter(
             job_title=job.title,
             company_name=job.company_name,
             job_description=job.description,
+            tone=payload.tone,
+            custom_focus=payload.custom_focus,
         )
         return CoverLetterResponse(job_id=job.id, cover_letter_text=text)
     except AIServiceError as exc:
@@ -145,6 +147,7 @@ async def generate_application_email(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
     profile = await CandidateService(db).get_or_create_profile(current_user.id)
+    links = [u for u in [profile.linkedin_url, profile.github_url, profile.portfolio_url] if u]
     try:
         return await AIService().generate_application_email(
             candidate_name=current_user.full_name,
@@ -152,6 +155,12 @@ async def generate_application_email(
             job_title=job.title,
             company_name=job.company_name,
             cover_letter_excerpt=profile.summary or job.description[:400],
+            tone=payload.tone,
+            custom_focus=payload.custom_focus,
+            job_description=job.description,
+            experience_years=profile.total_experience_years,
+            candidate_headline=profile.headline,
+            signature_links=links,
         )
     except AIServiceError as exc:
         raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc

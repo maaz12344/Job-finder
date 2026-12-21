@@ -1237,52 +1237,213 @@ export function prepareCareerPageApplication(
   };
 }
 
+export type EmailTone = "executive" | "technical" | "concise";
+
+function extractJobFocusSentence(description: string): string {
+  const sentences = description
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 25 && s.length <= 220);
+  return (
+    sentences[0] ||
+    "delivering reliable, maintainable software systems with strong engineering standards"
+  ).replace(/\.$/, "");
+}
+
+function buildCandidateSignature(user: StoredUser, profile: CandidateProfile): string[] {
+  const lines = [user.full_name];
+  if (profile.headline) lines.push(profile.headline);
+  const contactParts = [user.email, profile.phone].filter(Boolean);
+  if (contactParts.length > 0) lines.push(contactParts.join(" · "));
+  const links = [profile.linkedin_url, profile.github_url, profile.portfolio_url].filter(Boolean);
+  if (links.length > 0) lines.push(links.join(" | "));
+  return lines;
+}
+
 export function generateCoverLetter(
   user: StoredUser,
   profile: CandidateProfile,
-  job: JobListing
+  job: JobListing,
+  options?: { tone?: EmailTone; customFocus?: string | null }
 ): string {
-  const skills = profile.technical_skills.length
-    ? profile.technical_skills
-    : job.required_skills.slice(0, 4);
-  const matching = job.required_skills.filter((s) =>
-    skills.map((x) => x.toLowerCase()).includes(s.toLowerCase())
-  );
-  const highlightSkills = (matching.length > 0 ? matching : skills.slice(0, 4)).join(", ");
-  const expText =
-    profile.total_experience_years !== null
-      ? `${profile.total_experience_years} years of experience`
-      : "hands-on engineering experience";
+  const tone = options?.tone || "executive";
+  const customFocus = options?.customFocus?.trim();
+  const candidateLower = new Set(profile.technical_skills.map((s) => s.toLowerCase()));
+  const matchedReq = job.required_skills.filter((s) => candidateLower.has(s.toLowerCase()));
+  const matchedPref = job.preferred_skills.filter((s) => candidateLower.has(s.toLowerCase()));
+  const combinedMatched = Array.from(new Set([...matchedReq, ...matchedPref]));
+  const highlightSkills =
+    combinedMatched.length > 0
+      ? combinedMatched
+      : profile.technical_skills.length > 0
+        ? profile.technical_skills.slice(0, 5)
+        : job.required_skills.slice(0, 4);
 
-  return [
+  const expYears =
+    profile.total_experience_years !== null
+      ? `${profile.total_experience_years}+ years of hands-on experience`
+      : "proven production experience";
+
+  const recentRole = profile.experience?.[0] as { title?: string; company?: string } | undefined;
+  const roleContext =
+    recentRole?.title && recentRole?.company
+      ? `Most recently as ${recentRole.title} at ${recentRole.company}, I have`
+      : "Across my recent engineering work, I have";
+
+  const jobFocus = extractJobFocusSentence(job.description);
+  const locationFit =
+    job.workplace_type === "remote"
+      ? "I am well-suited for distributed remote collaboration across engineering and product teams."
+      : job.location
+        ? `I am also aligned with the ${job.location} (${job.workplace_type.replace("_", "-")}) arrangement.`
+        : "";
+
+  const paragraphs: string[] = [
     `Dear ${job.company_name} Hiring Team,`,
     "",
-    `I am writing to express my interest in the ${job.title} position${job.location ? ` (${job.location})` : ""}. With ${expText} and verified proficiency across ${highlightSkills || "modern software engineering"}, I am excited about the opportunity to contribute to ${job.company_name}.`,
+    `I am writing to apply for the ${job.title} position at ${job.company_name}${job.location ? ` (${job.location})` : ""}. With ${expYears} and direct experience across ${highlightSkills.slice(0, 5).join(", ") || "modern software engineering"}, I was drawn to your team's focus on ${jobFocus}.`,
     "",
-    profile.summary
-      ? `${profile.summary}`
-      : `Throughout my work, I have focused on delivering reliable, maintainable systems and collaborating closely across product and engineering teams.`,
+    `${roleContext} ${profile.summary ? profile.summary.charAt(0).toLowerCase() + profile.summary.slice(1) : `focused on building resilient, maintainable systems using ${highlightSkills.slice(0, 4).join(", ")}.`}`,
+  ];
+
+  if (tone === "technical" && combinedMatched.length > 0) {
+    paragraphs.push(
+      "",
+      `From a technical standpoint, my verified background directly covers ${combinedMatched.join(", ")}${profile.certifications?.length ? ` alongside credentials including ${profile.certifications.slice(0, 2).join(", ")}` : ""}.`
+    );
+  }
+
+  if (customFocus) {
+    paragraphs.push("", `In particular, I would highlight: ${customFocus}`);
+  }
+
+  paragraphs.push(
     "",
-    `Your emphasis on ${job.required_skills.slice(0, 3).join(", ") || "scalable software architecture"} aligns directly with my background. I welcome the chance to discuss how I can support ${job.company_name}'s roadmap.`,
+    `${locationFit ? `${locationFit} ` : ""}Thank you for your time and consideration—I would welcome the opportunity to discuss how I can contribute to ${job.company_name}.`,
     "",
     "Sincerely,",
-    user.full_name,
-  ].join("\n");
+    ...buildCandidateSignature(user, profile)
+  );
+
+  return paragraphs.join("\n");
 }
 
 export function generateApplicationEmail(
   user: StoredUser,
   profile: CandidateProfile,
-  job: JobListing
+  job: JobListing,
+  options?: { tone?: EmailTone; customFocus?: string | null }
 ): { subject: string; body: string } {
-  const skillsText =
-    profile.technical_skills.length > 0
-      ? profile.technical_skills.slice(0, 5).join(", ")
-      : job.required_skills.slice(0, 4).join(", ");
-  return {
-    subject: `Application for ${job.title} - ${user.full_name}`,
-    body: `Hello ${job.company_name} Hiring Team,\n\nI am excited to apply for the ${job.title} opening${job.location ? ` in ${job.location}` : ""}. My verified experience includes ${skillsText}.\n\nI have attached my resume and tailored cover letter for your review. Thank you for your time and consideration.\n\nBest regards,\n${user.full_name}`,
-  };
+  const tone = options?.tone || "executive";
+  const customFocus = options?.customFocus?.trim();
+
+  const candidateLower = new Set(profile.technical_skills.map((s) => s.toLowerCase()));
+  const matchedRequired = job.required_skills.filter((s) => candidateLower.has(s.toLowerCase()));
+  const matchedPreferred = job.preferred_skills.filter((s) => candidateLower.has(s.toLowerCase()));
+  const allMatched = Array.from(new Set([...matchedRequired, ...matchedPreferred]));
+  const additionalSkills = profile.technical_skills
+    .filter((s) => !allMatched.some((m) => m.toLowerCase() === s.toLowerCase()))
+    .slice(0, 3);
+
+  const coreStackText =
+    allMatched.length > 0
+      ? allMatched.slice(0, 5).join(", ")
+      : profile.technical_skills.slice(0, 5).join(", ") || job.required_skills.slice(0, 4).join(", ");
+
+  const expText =
+    profile.total_experience_years !== null
+      ? `${profile.total_experience_years} years of experience`
+      : "relevant industry experience";
+
+  const recentRole = profile.experience?.[0] as { title?: string; company?: string } | undefined;
+  const jobFocus = extractJobFocusSentence(job.description);
+  const workplaceLabel = job.workplace_type.replace("_", "-");
+  const signature = buildCandidateSignature(user, profile).join("\n");
+
+  const subjectSuffix =
+    allMatched.length >= 2
+      ? ` (${allMatched.slice(0, 2).join(" / ")})`
+      : profile.total_experience_years
+        ? ` (${profile.total_experience_years}+ yrs exp)`
+        : "";
+  const subject = `Application: ${job.title}${subjectSuffix} — ${user.full_name}`;
+
+  if (tone === "concise") {
+    const lines = [
+      `Hi ${job.company_name} Hiring Team,`,
+      "",
+      `I am applying for the ${job.title} role${job.location ? ` (${job.location})` : ""}. I bring ${expText} working with ${coreStackText}, directly aligned with your need around ${jobFocus}.`,
+      customFocus ? `\nRelevant highlight: ${customFocus}` : "",
+      "",
+      `My resume and tailored cover letter are attached for review. I would appreciate the opportunity to speak with your team about this ${workplaceLabel} role.`,
+      "",
+      "Best regards,",
+      signature,
+    ].filter((l, idx, arr) => !(l === "" && arr[idx - 1] === ""));
+    return { subject, body: lines.join("\n") };
+  }
+
+  if (tone === "technical") {
+    const bullets: string[] = [
+      `• Core Stack Alignment: Production experience in ${coreStackText}${additionalSkills.length ? ` (plus ${additionalSkills.join(", ")})` : ""}.`,
+      recentRole?.title && recentRole?.company
+        ? `• Recent Engineering Scope: ${recentRole.title} at ${recentRole.company} (${expText}).`
+        : `• Experience Depth: ${expText}${profile.headline ? ` as a ${profile.headline}` : ""}.`,
+      `• Role Focus Fit: Background directly supports ${jobFocus}.`,
+    ];
+    if (customFocus) {
+      bullets.push(`• Key Highlight: ${customFocus}`);
+    }
+    const body = [
+      `Hello ${job.company_name} Engineering & Recruiting Team,`,
+      "",
+      `I am reaching out regarding the ${job.title} opening${job.location ? ` in ${job.location}` : ""}. After reviewing the technical scope around ${jobFocus}, I believe my production background aligns strongly with your engineering goals:`,
+      "",
+      ...bullets,
+      "",
+      profile.summary
+        ? `${profile.summary}`
+        : `I prioritize clean architecture, automated verification, and reliable production delivery.`,
+      "",
+      `I have attached my resume and tailored cover letter and would welcome a technical conversation at your convenience.`,
+      "",
+      "Best regards,",
+      signature,
+    ].join("\n");
+    return { subject, body };
+  }
+
+  // Default: "executive" (Balanced & Impact-Focused)
+  const highlights: string[] = [
+    `• Verified Alignment: ${expText} delivering production software with ${coreStackText}.`,
+    recentRole?.title && recentRole?.company
+      ? `• Relevant Track Record: ${recentRole.title} at ${recentRole.company}${profile.certifications?.length ? ` · ${profile.certifications[0]}` : ""}.`
+      : `• Role Readiness: Ready for ${workplaceLabel} collaboration${job.location ? ` (${job.location})` : ""}.`,
+  ];
+  if (customFocus) {
+    highlights.push(`• Specific Focus: ${customFocus}`);
+  } else if (profile.preferred_roles?.length) {
+    highlights.push(`• Target Direction: Focused on ${profile.preferred_roles.slice(0, 2).join(" / ")} impact.`);
+  }
+
+  const body = [
+    `Dear ${job.company_name} Hiring Team,`,
+    "",
+    `I am excited to apply for the ${job.title} opportunity at ${job.company_name}${job.location ? ` (${job.location})` : ""}. Your team's focus on ${jobFocus} matches my background closely.`,
+    "",
+    ...highlights,
+    "",
+    profile.summary
+      ? `${profile.summary}`
+      : `I have attached my resume and tailored cover letter detailing my background across ${coreStackText}.`,
+    "",
+    `Thank you for your consideration—I look forward to the possibility of discussing how I can contribute to ${job.company_name}.`,
+    "",
+    "Best regards,",
+    signature,
+  ].join("\n");
+
+  return { subject, body };
 }
 
 export function generateInterviewPrep(job: JobListing): InterviewPrepOutput {

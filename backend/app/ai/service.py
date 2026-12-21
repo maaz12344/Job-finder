@@ -60,6 +60,8 @@ class AIService:
         job_title: str,
         company_name: str,
         job_description: str,
+        tone: str = "executive",
+        custom_focus: str | None = None,
     ) -> str:
         prompt = build_cover_letter_prompt(
             candidate_name=candidate_name,
@@ -69,6 +71,8 @@ class AIService:
             job_title=job_title,
             company_name=company_name,
             job_description=job_description,
+            tone=tone,
+            custom_focus=custom_focus,
         )
         return await self.client.generate_text(
             prompt=prompt,
@@ -84,6 +88,12 @@ class AIService:
         job_title: str,
         company_name: str,
         cover_letter_excerpt: str,
+        tone: str = "executive",
+        custom_focus: str | None = None,
+        job_description: str = "",
+        experience_years: float | None = None,
+        candidate_headline: str | None = None,
+        signature_links: list[str] | None = None,
     ) -> GeneratedEmailOutput:
         prompt = build_application_email_prompt(
             candidate_name=candidate_name,
@@ -91,6 +101,12 @@ class AIService:
             job_title=job_title,
             company_name=company_name,
             cover_letter_excerpt=cover_letter_excerpt,
+            tone=tone,
+            custom_focus=custom_focus,
+            job_description=job_description,
+            experience_years=experience_years,
+            candidate_headline=candidate_headline,
+            signature_links=signature_links,
         )
         return await self.client.generate_structured(
             prompt=prompt,

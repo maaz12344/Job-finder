@@ -173,18 +173,18 @@ export default function RecruiterPortalPage() {
   if (loading || !user) return null;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="w-full space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Recruiter Portal</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Recruiter Portal</h1>
           <p className="mt-1 text-sm text-slate-600">
             Manage {company?.name || "your company"}, publish verified job listings, and review
             candidate applications.
           </p>
         </div>
         <div className="flex gap-3 text-sm">
-          <Badge variant="secondary">{jobs.filter((j) => j.status === "active").length} Active Jobs</Badge>
-          <Badge variant="outline">{applications.length} Candidate Applications</Badge>
+          <Badge variant="secondary" className="tabular-nums">{jobs.filter((j) => j.status === "active").length} Active Jobs</Badge>
+          <Badge variant="outline" className="tabular-nums">{applications.length} Candidate Applications</Badge>
         </div>
       </div>
 

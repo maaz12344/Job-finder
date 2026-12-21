@@ -184,9 +184,9 @@ export default function AdminConsolePage() {
   if (loading || !user) return null;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
+    <div className="w-full space-y-6">
+      <div className="border-b border-slate-200 pb-5">
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900">
           <Shield className="h-6 w-6 text-blue-600" />
           Administrator Console
         </h1>
@@ -207,7 +207,7 @@ export default function AdminConsolePage() {
             <Card key={stat.label}>
               <CardContent className="p-4">
                 <p className="text-xs font-medium text-slate-500">{stat.label}</p>
-                <p className="mt-1 text-2xl font-bold text-slate-900">{stat.value}</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{stat.value}</p>
               </CardContent>
             </Card>
           ))}

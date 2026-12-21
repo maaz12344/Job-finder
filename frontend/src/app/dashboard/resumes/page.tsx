@@ -175,11 +175,13 @@ export default function ResumesPage() {
   if (loading || !user) return null;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="w-full space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Resume Management &amp; AI Profiling</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Resume Management &amp; AI Profiling
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
             Upload PDF or DOCX resumes, extract text, analyze with local Ollama models, and confirm
             your structured profile.
           </p>

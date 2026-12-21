@@ -175,8 +175,8 @@ export default function JobDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <Link href="/jobs" className="inline-block text-sm text-blue-600 hover:underline">
+    <div className={user ? "w-full space-y-6" : "mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8"}>
+      <Link href="/jobs" className="inline-block text-sm font-medium text-blue-600 hover:underline">
         &larr; Back to all jobs
       </Link>
 

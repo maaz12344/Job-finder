@@ -67,12 +67,17 @@ export default function NotificationsPage() {
   if (loading || !user) return null;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="flex items-center justify-between">
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
-          <Bell className="h-5 w-5 text-blue-600" />
-          Notifications &amp; Alerts
-        </h1>
+    <div className="w-full space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900">
+            <Bell className="h-5 w-5 text-blue-600" />
+            Notifications &amp; Alerts
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Manage match alerts, application updates, and delivery thresholds.
+          </p>
+        </div>
         <Button variant="outline" size="sm" onClick={() => void markAllRead()}>
           <Check className="mr-1.5 h-4 w-4" />
           Mark all read
