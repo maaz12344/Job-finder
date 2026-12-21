@@ -232,6 +232,166 @@ el("scanCardsBtn").addEventListener("click", async () => {
   }
 });
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function mergeUniqueSkills(primary, secondary) {
+  const seen = new Set();
+  const out = [];
+  for (const sk of [...(primary || []), ...(secondary || [])]) {
+    const clean = String(sk || "").trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out.slice(0, 15);
+}
+
+function parseStaticHtmlJob(html, baseCard) {
+  try {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const scripts = doc.querySelectorAll('script[type="application/ld+json"]');
+    const stack = [];
+    scripts.forEach((sc) => {
+      try {
+        stack.push(JSON.parse(sc.textContent || "{}"));
+      } catch {
+        // ignore
+      }
+    });
+    while (stack.length > 0) {
+      const node = stack.shift();
+      if (Array.isArray(node)) {
+        stack.push(...node);
+      } else if (node && typeof node === "object") {
+        const typ = node["@type"];
+        const types = Array.isArray(typ) ? typ : [typ];
+        if (types.some((t) => typeof t === "string" && t.toLowerCase() === "jobposting")) {
+          const tmp = doc.createElement("div");
+          tmp.innerHTML = String(node.description || "");
+          const desc = (tmp.textContent || "").replace(/\s+/g, " ").trim();
+          if (desc.length >= 280) {
+            const locObj = Array.isArray(node.jobLocation) ? node.jobLocation[0] : node.jobLocation;
+            const addr = locObj && locObj.address;
+            const locText = addr
+              ? [addr.addressLocality, addr.addressRegion, addr.addressCountry].filter(Boolean).join(", ")
+              : "";
+            return {
+              ...baseCard,
+              title: String(node.title || "").trim() || baseCard.title,
+              company_name:
+                (node.hiringOrganization && node.hiringOrganization.name) || baseCard.company_name,
+              location: locText || baseCard.location,
+              workplace_type:
+                String(node.jobLocationType || "").toUpperCase() === "TELECOMMUTE"
+                  ? "remote"
+                  : baseCard.workplace_type,
+              description: desc.slice(0, 5000),
+            };
+          }
+        }
+        if (node["@graph"]) stack.push(node["@graph"]);
+      }
+    }
+
+    const fallbackSelectors = [
+      "#jobDescriptionText",
+      ".description__text",
+      ".show-more-less-html__markup",
+      'section[class*="job-desc"]',
+    ];
+    for (const sel of fallbackSelectors) {
+      const el = doc.querySelector(sel);
+      const txt = el ? (el.textContent || "").replace(/\s+/g, " ").trim() : "";
+      if (txt.length >= 280) {
+        return {
+          ...baseCard,
+          description: txt.slice(0, 5000),
+        };
+      }
+    }
+  } catch {
+    // fallback to tab enrichment
+  }
+  return null;
+}
+
+async function fetchViaBackgroundTab(card) {
+  let tempTab = null;
+  try {
+    tempTab = await chrome.tabs.create({ url: card.application_url, active: false });
+    if (!tempTab || !tempTab.id) return card;
+    const tabId = tempTab.id;
+
+    let bestResult = null;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      await sleep(450);
+      try {
+        await chrome.scripting.executeScript({
+          target: { tabId },
+          files: ["extractor.js"],
+        });
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: () =>
+            window.__globalhireClipperExtract
+              ? window.__globalhireClipperExtract.extractSingleJob()
+              : null,
+        });
+        if (result && result.job) {
+          bestResult = result.job;
+          const descLen = (result.job.description || "").trim().length;
+          if (descLen >= Math.max(260, (card.description || "").length + 40)) {
+            break;
+          }
+        }
+      } catch {
+        // page still loading/navigating; retry next poll
+      }
+    }
+
+    if (!bestResult) return card;
+    const mergedDesc =
+      (bestResult.description || "").length > (card.description || "").length
+        ? bestResult.description
+        : card.description;
+    return {
+      ...card,
+      title: bestResult.title || card.title,
+      company_name: bestResult.company_name || card.company_name,
+      location: bestResult.location || card.location,
+      country: bestResult.country || card.country,
+      workplace_type: bestResult.workplace_type || card.workplace_type,
+      required_skills: mergeUniqueSkills(bestResult.required_skills, card.required_skills),
+      description: mergedDesc,
+    };
+  } catch {
+    return card;
+  } finally {
+    if (tempTab && tempTab.id) {
+      chrome.tabs.remove(tempTab.id).catch(() => {});
+    }
+  }
+}
+
+async function enrichCardDetails(card) {
+  try {
+    const res = await fetch(card.application_url, { credentials: "include" });
+    if (res.ok) {
+      const html = await res.text();
+      const parsed = parseStaticHtmlJob(html, card);
+      if (parsed) return parsed;
+    }
+  } catch {
+    // ignore fetch error and fall back to background tab
+  }
+  return fetchViaBackgroundTab(card);
+}
+
 el("importSelectedBtn").addEventListener("click", async () => {
   clearFeedback();
   const checked = Array.from(el("cardsList").querySelectorAll('input[type="checkbox"]:checked')).map((cb) =>
@@ -239,9 +399,21 @@ el("importSelectedBtn").addEventListener("click", async () => {
   );
   if (checked.length === 0) return;
 
+  const shouldEnrich = el("enrichBatchChk").checked;
+  const progressEl = el("batchProgress");
+  progressEl.classList.remove("hidden");
   el("importSelectedBtn").disabled = true;
+
   let imported = 0;
-  for (const job of checked) {
+  for (let i = 0; i < checked.length; i++) {
+    let job = checked[i];
+    if (shouldEnrich) {
+      progressEl.textContent = `Fetching full details (${i + 1}/${checked.length}): ${job.title}...`;
+      job = await enrichCardDetails(job);
+      await sleep(250);
+    } else {
+      progressEl.textContent = `Importing (${i + 1}/${checked.length}): ${job.title}...`;
+    }
     try {
       const res = await fetch(`${state.apiBase}/jobs/import`, {
         method: "POST",
@@ -256,8 +428,10 @@ el("importSelectedBtn").addEventListener("click", async () => {
       // continue importing remaining selections
     }
   }
+
+  progressEl.classList.add("hidden");
   el("importSelectedBtn").disabled = false;
-  showFeedback(`Imported ${imported} of ${checked.length} selected jobs into GlobalHire AI!`);
+  showFeedback(`Imported ${imported} of ${checked.length} selected jobs with full details into GlobalHire AI!`);
   el("openJobLink").href = `${getAppOrigin(state.apiBase)}/jobs`;
   el("openLinkWrap").classList.remove("hidden");
 });

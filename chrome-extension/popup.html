@@ -125,9 +125,14 @@
       <!-- Batch Visible Search Cards Mode -->
       <div id="batchMode" class="hidden stack">
         <p class="muted">
-          Captures only the job cards already loaded on the LinkedIn, Naukri, or Indeed search tab you have open (no background crawling).
+          Captures visible job cards on LinkedIn, Naukri, or Indeed search tabs, then optionally fetches each selected job&apos;s full description &amp; skills.
         </p>
+        <label class="opt-check">
+          <input type="checkbox" id="enrichBatchChk" checked />
+          <span>Fetch full internal job description &amp; skills for selected cards</span>
+        </label>
         <button id="scanCardsBtn" type="button" class="btn-primary">Scan Visible Job Cards</button>
+        <div id="batchProgress" class="muted hidden"></div>
         <div id="cardsList" class="cards-list"></div>
         <button id="importSelectedBtn" type="button" class="btn-dark hidden">Import Selected Cards</button>
       </div>

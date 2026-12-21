@@ -9,10 +9,12 @@ from pydantic import BaseModel, Field
 
 
 COMMON_TECH_SKILLS = [
-    "Python", "TypeScript", "JavaScript", "React", "Next.js", "FastAPI", "Django",
-    "Node.js", "Go", "Java", "PostgreSQL", "MySQL", "Redis", "Docker", "Kubernetes",
-    "AWS", "GCP", "Azure", "Terraform", "GraphQL", "SQL", "PyTorch", "TensorFlow",
-    "LangChain", "Ollama", "Playwright", "Celery",
+    "MERN", "MEAN", "MongoDB", "Express.js", "Python", "TypeScript", "JavaScript",
+    "React", "Next.js", "Redux", "Angular", "Vue.js", "NestJS", "HTML", "CSS",
+    "Tailwind CSS", "FastAPI", "Django", "Flask", "Node.js", "Go", "Java",
+    "Spring Boot", "PostgreSQL", "MySQL", "Redis", "Docker", "Kubernetes",
+    "AWS", "GCP", "Azure", "Terraform", "GraphQL", "REST APIs", "Microservices",
+    "SQL", "PyTorch", "TensorFlow", "LangChain", "Ollama", "Playwright", "CI/CD", "Git",
 ]
 
 COUNTRY_ALIASES: dict[str, str] = {
@@ -23,6 +25,11 @@ COUNTRY_ALIASES: dict[str, str] = {
     "mumbai": "India",
     "pune": "India",
     "delhi": "India",
+    "noida": "India",
+    "gurugram": "India",
+    "gurgaon": "India",
+    "chennai": "India",
+    "kolkata": "India",
     "united states": "United States",
     "usa": "United States",
     "u.s.": "United States",
@@ -120,6 +127,10 @@ def extract_skills_from_text(description: str) -> list[str]:
         pattern = r"(?<!\w)" + re.escape(skill) + r"(?!\w)"
         if re.search(pattern, description, flags=re.IGNORECASE):
             found.append(skill)
+    if re.search(r"(?<!\w)mern(?!\w)", description, flags=re.IGNORECASE):
+        for part in ("MongoDB", "Express.js", "React", "Node.js"):
+            if part not in found:
+                found.append(part)
     return found
 
 

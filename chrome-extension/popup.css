@@ -254,6 +254,24 @@ button {
   margin-top: 2px;
 }
 
+.opt-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.opt-check input[type="checkbox"] {
+  width: auto;
+  margin-top: 2px;
+}
+
 .feedback {
   border-radius: 8px;
   padding: 8px 10px;

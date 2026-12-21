@@ -290,7 +290,7 @@ class JobService:
         skills = (
             payload.required_skills
             if payload.required_skills
-            else extract_skills_from_text(payload.description)
+            else extract_skills_from_text(f"{payload.title} {payload.description}")
         )
         ext_id = (
             payload.source_job_id
@@ -298,16 +298,21 @@ class JobService:
                 f"{payload.source_name}|{url}|{payload.title}|{payload.company_name}".encode("utf-8")
             ).hexdigest()[:24]
         )
+        resolved_country = payload.country or country
+        resolved_city = payload.city or city
+        resolved_currency = payload.salary_currency or (
+            "INR" if resolved_country == "India" else None
+        )
         normalized = NormalizedJob(
             title=payload.title.strip(),
             company_name=payload.company_name.strip(),
             description=payload.description.strip(),
             location=payload.location,
-            country=payload.country or country,
-            city=payload.city or city,
+            country=resolved_country,
+            city=resolved_city,
             salary_min=payload.salary_min,
             salary_max=payload.salary_max,
-            salary_currency=payload.salary_currency,
+            salary_currency=resolved_currency,
             employment_type=payload.employment_type or "full_time",
             workplace_type=workplace_type,
             required_skills=skills,
@@ -317,7 +322,26 @@ class JobService:
             application_url=payload.application_url,
             published_at=datetime.now(timezone.utc),
         )
-        await self.upsert_normalized_job(normalized)
+        outcome = await self.upsert_normalized_job(normalized)
+        if outcome == "deduplicated":
+            dup = await self.repo.get_by_dedup_hash_or_url(
+                compute_dedup_hash(normalized.company_name, normalized.title, normalized.location),
+                url,
+            )
+            if dup:
+                if len(normalized.description) > len(dup.description or ""):
+                    dup.description = normalized.description
+                if normalized.required_skills:
+                    dup.required_skills = normalized.required_skills
+                dup.location = normalized.location or dup.location
+                dup.country = normalized.country or dup.country
+                dup.city = normalized.city or dup.city
+                dup.workplace_type = normalized.workplace_type
+                dup.application_url = normalized.application_url
+                dup.salary_min = normalized.salary_min or dup.salary_min
+                dup.salary_max = normalized.salary_max or dup.salary_max
+                dup.salary_currency = normalized.salary_currency or dup.salary_currency
+                dup.last_verified_at = datetime.now(timezone.utc)
         await self.db.commit()
         existing = await self.repo.get_by_source_and_external_id(
             normalized.source_name, normalized.source_job_id

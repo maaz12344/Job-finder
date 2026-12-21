@@ -960,15 +960,26 @@ export function getOrCreateRecruiterCompany(user: StoredUser): CompanyProfile {
 }
 
 const KNOWN_TECH_SKILLS = [
+  "MERN",
+  "MEAN",
+  "MongoDB",
+  "Express.js",
   "TypeScript",
   "JavaScript",
   "React",
   "Next.js",
+  "Redux",
+  "Angular",
+  "Vue.js",
+  "NestJS",
   "Node.js",
+  "HTML",
+  "CSS",
   "Python",
   "FastAPI",
   "Django",
   "PostgreSQL",
+  "MySQL",
   "SQL",
   "Docker",
   "Kubernetes",
@@ -977,9 +988,11 @@ const KNOWN_TECH_SKILLS = [
   "Azure",
   "Tailwind CSS",
   "GraphQL",
+  "Microservices",
   "Redis",
   "Go",
   "Java",
+  "Spring Boot",
   "Git",
   "CI/CD",
   "Terraform",
@@ -1762,7 +1775,12 @@ function inferSkillsFromText(text: string): string[] {
     const escaped = skill.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp(`(?:^|\\W)${escaped}(?:$|\\W)`, "i").test(lower);
   });
-  return matched.length > 0 ? matched.slice(0, 8) : ["Software Engineering"];
+  if (/\bmern\b/i.test(lower)) {
+    for (const part of ["MongoDB", "Express.js", "React", "Node.js"]) {
+      if (!matched.includes(part)) matched.push(part);
+    }
+  }
+  return matched.length > 0 ? matched.slice(0, 12) : ["Software Engineering"];
 }
 
 function isSafePublicHttpUrl(rawUrl: string): boolean {
@@ -2181,7 +2199,7 @@ export function importJobIntoStore(
   const skills =
     payload.required_skills && payload.required_skills.length > 0
       ? payload.required_skills
-      : inferSkillsFromText(description);
+      : inferSkillsFromText(`${title} ${description}`);
 
   const existing = store.jobs.find(
     (j) =>
@@ -2194,7 +2212,16 @@ export function importJobIntoStore(
 
   if (existing) {
     existing.title = title;
-    existing.description = description;
+    existing.description = description.slice(0, 6000);
+    existing.location = loc;
+    existing.country = inferredCountry;
+    existing.city = city;
+    existing.workplace_type = workplaceType;
+    existing.application_url = applyUrl;
+    existing.salary_min = payload.salary_min ?? existing.salary_min;
+    existing.salary_max = payload.salary_max ?? existing.salary_max;
+    existing.salary_currency =
+      payload.salary_currency ?? existing.salary_currency ?? (inferredCountry === "India" ? "INR" : null);
     existing.required_skills = skills;
     existing.status = "active";
     existing.published_at = nowIso();

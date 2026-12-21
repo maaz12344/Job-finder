@@ -1,13 +1,40 @@
 // Runs inside the currently active browser tab when explicitly triggered by the user.
 (() => {
-  function textOf(selectors) {
+  const KNOWN_SKILLS = [
+    "MERN", "MEAN", "MongoDB", "Express.js", "React", "Next.js", "Node.js", "TypeScript",
+    "JavaScript", "Redux", "Angular", "Vue.js", "NestJS", "HTML", "CSS", "Tailwind CSS",
+    "Python", "FastAPI", "Django", "Flask", "PostgreSQL", "MySQL", "SQL", "Redis",
+    "Docker", "Kubernetes", "AWS", "GCP", "Azure", "Terraform", "GraphQL", "REST APIs",
+    "Microservices", "Go", "Java", "Spring Boot", "C#", ".NET", "PHP", "Laravel",
+    "Git", "CI/CD", "Playwright", "Cypress", "Jest", "Machine Learning", "PyTorch", "LLM"
+  ];
+
+  function textOf(selectors, root = document) {
     for (const sel of selectors) {
-      const el = document.querySelector(sel);
+      const el = root.querySelector(sel);
       if (el && el.textContent && el.textContent.trim()) {
         return el.textContent.trim().replace(/\s+/g, " ");
       }
     }
     return "";
+  }
+
+  function textsOf(selectors, root = document) {
+    const out = [];
+    const seen = new Set();
+    for (const sel of selectors) {
+      root.querySelectorAll(sel).forEach((el) => {
+        const val = (el.textContent || "").trim().replace(/\s+/g, " ");
+        if (val && val.length >= 2 && val.length <= 48) {
+          const key = val.toLowerCase();
+          if (!seen.has(key) && !["key skills", "skills", "save", "apply", "report"].includes(key)) {
+            seen.add(key);
+            out.push(val);
+          }
+        }
+      });
+    }
+    return out;
   }
 
   function cleanHtmlText(el) {
@@ -16,17 +43,34 @@
   }
 
   function inferSkills(text) {
-    const known = [
-      "Python", "TypeScript", "JavaScript", "React", "Next.js", "Node.js", "FastAPI",
-      "Django", "PostgreSQL", "MySQL", "SQL", "Docker", "Kubernetes", "AWS", "GCP",
-      "Azure", "Terraform", "GraphQL", "Redis", "Go", "Java", "Spring Boot", "Git",
-      "CI/CD", "Tailwind CSS", "Playwright", "Machine Learning", "PyTorch", "REST APIs"
-    ];
     const lower = (text || "").toLowerCase();
-    return known.filter((sk) => {
+    const matched = KNOWN_SKILLS.filter((sk) => {
       const esc = sk.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       return new RegExp(`(?:^|\\W)${esc}(?:$|\\W)`, "i").test(lower);
     });
+    if (/\bmern\b/i.test(lower)) {
+      for (const mernPart of ["MongoDB", "Express.js", "React", "Node.js"]) {
+        if (!matched.some((s) => s.toLowerCase() === mernPart.toLowerCase())) {
+          matched.push(mernPart);
+        }
+      }
+    }
+    return matched;
+  }
+
+  function mergeSkills(explicitTags, text) {
+    const out = [];
+    const seen = new Set();
+    for (const sk of [...(explicitTags || []), ...inferSkills(text)]) {
+      const clean = String(sk || "").trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+    return out.slice(0, 15);
   }
 
   function inferCountry(loc, host) {
@@ -34,7 +78,7 @@
     if (
       host.includes("naukri.") ||
       host.includes("in.indeed.") ||
-      /\b(india|bengaluru|bangalore|hyderabad|mumbai|pune|delhi|noida|gurgaon|gurugram|chennai|kolkata)\b/.test(low)
+      /\b(india|bengaluru|bangalore|hyderabad|mumbai|pune|delhi|noida|gurgaon|gurugram|chennai|kolkata|ahmedabad|jaipur|indore|kochi)\b/.test(low)
     ) {
       return "India";
     }
@@ -97,6 +141,7 @@
     let location = "";
     let description = "";
     let workplace = "hybrid";
+    let explicitSkills = [];
 
     if (ld) {
       title = String(ld.title || "").trim();
@@ -143,10 +188,15 @@
           ".job-details-jobs-unified-top-card__bullet",
           ".topcard__flavor--bullet",
         ]);
+      explicitSkills = textsOf([
+        ".job-details-how-you-match__skills-item-subtitle",
+        ".job-details-skill-match-status-list li",
+      ]);
       if (!description) {
         const descEl =
           document.querySelector("#job-details") ||
           document.querySelector(".jobs-description__content") ||
+          document.querySelector(".jobs-box__html-content") ||
           document.querySelector(".show-more-less-html__markup");
         description = cleanHtmlText(descEl);
       }
@@ -170,17 +220,33 @@
       location =
         location ||
         textOf([
+          'span[class*="jhc__location"] a',
           'span[class*="jhc__location"]',
           'div[class*="jhc__loc"]',
           ".location .locWdth",
           ".loc",
         ]);
-      if (!description) {
-        const descEl =
-          document.querySelector('section[class*="job-desc"]') ||
-          document.querySelector('div[class*="JDC__dang-inner-html"]') ||
-          document.querySelector(".job-desc");
-        description = cleanHtmlText(descEl);
+      explicitSkills = textsOf([
+        'div[class*="key-skill"] a',
+        'div[class*="key-skill"] span',
+        'section[class*="key-skill"] a',
+        'a[class*="chip"]',
+      ]);
+      const expText = textOf(['div[class*="jhc__exp"]', 'span[class*="exp"]']);
+      const salText = textOf(['div[class*="jhc__salary"]', 'span[class*="salary"]']);
+      const detailsEl =
+        document.querySelector('section[class*="job-desc"]') ||
+        document.querySelector('div[class*="JDC__dang-inner-html"]') ||
+        document.querySelector('div[class*="dang-inner-html"]') ||
+        document.querySelector(".job-desc");
+      const rawJd = cleanHtmlText(detailsEl);
+      if (rawJd && (!description || rawJd.length > description.length)) {
+        const metaLines = [
+          expText ? `Experience: ${expText}` : "",
+          salText ? `Compensation: ${salText}` : "",
+          explicitSkills.length > 0 ? `Key Skills: ${explicitSkills.join(", ")}` : "",
+        ].filter(Boolean);
+        description = metaLines.length > 0 ? `${metaLines.join("\n")}\n\n${rawJd}` : rawJd;
       }
     } else if (portal === "indeed") {
       title =
@@ -202,9 +268,13 @@
           '[data-testid="inlineHeader-companyLocation"]',
           '[data-testid="job-location"]',
         ]);
-      if (!description) {
-        const descEl = document.querySelector("#jobDescriptionText");
-        description = cleanHtmlText(descEl);
+      const salText = textOf(["#salaryInfoAndJobType", '[data-testid="attribute_snippet_testid"]']);
+      const descEl =
+        document.querySelector("#jobDescriptionText") ||
+        document.querySelector(".jobsearch-JobComponent-description");
+      const rawJd = cleanHtmlText(descEl);
+      if (rawJd && (!description || rawJd.length > description.length)) {
+        description = salText ? `Details: ${salText}\n\n${rawJd}` : rawJd;
       }
     } else {
       title = title || textOf(["h1", 'meta[property="og:title"]']);
@@ -214,11 +284,11 @@
       }
       if (!description) {
         const mainEl = document.querySelector("main") || document.querySelector("article") || document.body;
-        description = cleanHtmlText(mainEl).slice(0, 4500);
+        description = cleanHtmlText(mainEl).slice(0, 5000);
       }
     }
 
-    const combined = `${title} ${location} ${description.slice(0, 500)}`.toLowerCase();
+    const combined = `${title} ${location} ${description.slice(0, 600)}`.toLowerCase();
     if (/\bremote\b/.test(combined)) workplace = "remote";
     else if (/\bhybrid\b/.test(combined)) workplace = "hybrid";
     else if (/\bon-?site\b|\bin office\b/.test(combined)) workplace = "on_site";
@@ -232,7 +302,7 @@
         country: inferCountry(location, host),
         workplace_type: workplace,
         source_name: portal,
-        required_skills: inferSkills(`${title} ${description}`),
+        required_skills: mergeSkills(explicitSkills, `${title} ${description}`),
         application_url: url,
         original_job_url: url,
         description: description || `${title} at ${company}`.trim(),
@@ -246,9 +316,20 @@
     const results = [];
     const seenUrls = new Set();
 
-    const pushCard = (title, company, location, href, summary) => {
+    const textFrom = (root, sels) => {
+      for (const s of sels) {
+        const el = root.querySelector(s);
+        if (el && el.textContent && el.textContent.trim()) {
+          return el.textContent.trim().replace(/\s+/g, " ");
+        }
+      }
+      return "";
+    };
+
+    const pushCard = (title, company, location, href, summary, cardSkills = []) => {
       if (!title || !href || seenUrls.has(href)) return;
       seenUrls.add(href);
+      const cleanSummary = (summary && summary.trim()) || "";
       results.push({
         title: title.trim(),
         company_name: (company || "Employer").trim(),
@@ -256,11 +337,11 @@
         country: inferCountry(location, host),
         workplace_type: /remote/i.test(`${title} ${location}`) ? "remote" : "hybrid",
         source_name: portal,
-        required_skills: inferSkills(`${title} ${summary || ""}`),
+        required_skills: mergeSkills(cardSkills, `${title} ${cleanSummary}`),
         application_url: href,
         original_job_url: href,
         description:
-          (summary && summary.trim()) ||
+          cleanSummary ||
           `${title.trim()} at ${(company || "Employer").trim()} (${location || "Open Location"}).`,
       });
     };
@@ -282,10 +363,20 @@
         const title = link ? link.textContent : "";
         const company = textFrom(card, ["a.comp-name", ".comp-name", "a[class*='comp-name']"]);
         const location = textFrom(card, [".locWdth", "span[class*='loc']"]);
-        const desc = textFrom(card, [".job-desc", "span[class*='job-desc']"]);
+        const exp = textFrom(card, [".expwdth", "span[class*='exp']"]);
+        const sal = textFrom(card, [".sal-wrap span", "span[class*='sal']"]);
+        const snippet = textFrom(card, [".job-desc", "span[class*='job-desc']"]);
+        const cardSkills = textsOf(["ul.tags-gt li", "li.dot-gt", "ul[class*='tags'] li"], card);
+        const summaryParts = [
+          exp ? `Experience: ${exp}` : "",
+          sal ? `Compensation: ${sal}` : "",
+          cardSkills.length ? `Skills: ${cardSkills.join(", ")}` : "",
+          snippet || "",
+        ].filter(Boolean);
+
         if (link && link.getAttribute("href")) {
           const absUrl = new URL(link.getAttribute("href"), window.location.origin).href;
-          pushCard(title, company, location, absUrl, desc);
+          pushCard(title, company, location, absUrl, summaryParts.join("\n"), cardSkills);
         }
       });
     } else if (portal === "indeed") {
@@ -294,22 +385,14 @@
         const title = link ? link.textContent : "";
         const company = textFrom(card, ['[data-testid="company-name"]', ".companyName"]);
         const location = textFrom(card, ['[data-testid="text-location"]', ".companyLocation"]);
+        const sal = textFrom(card, [".salary-snippet-container", '[data-testid="attribute_snippet_testid"]']);
         const desc = textFrom(card, [".job-snippet"]);
+        const summaryParts = [sal ? `Compensation: ${sal}` : "", desc || ""].filter(Boolean);
         if (link && link.getAttribute("href")) {
           const absUrl = new URL(link.getAttribute("href"), window.location.origin).href;
-          pushCard(title, company, location, absUrl, desc);
+          pushCard(title, company, location, absUrl, summaryParts.join("\n"));
         }
       });
-    }
-
-    function textFrom(root, sels) {
-      for (const s of sels) {
-        const el = root.querySelector(s);
-        if (el && el.textContent && el.textContent.trim()) {
-          return el.textContent.trim().replace(/\s+/g, " ");
-        }
-      }
-      return "";
     }
 
     return { mode: "batch", cards: results.slice(0, 25) };

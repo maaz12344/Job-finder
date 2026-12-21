@@ -461,4 +461,41 @@ test("Job Clipper extension bundle download, CORS preflight, and portal job impo
   );
   assert.equal(searchImported.status, 200);
   assert.ok(searchImported.json.items.some((j) => j.id === goodImport.json.id));
+
+  // 4. Re-importing same Naukri card with full internal details upgrades description & MERN skills
+  const cardUrl = `https://www.naukri.com/job-listings-mern-neosoft-${Date.now()}`;
+  const snippetImport = await api("/jobs/import", {
+    method: "POST",
+    token,
+    body: {
+      title: "Mern Full Stack Developer",
+      company_name: "NeoSOFT",
+      location: "Gurugram",
+      source_name: "naukri",
+      application_url: cardUrl,
+      description: "Notice Period: Immediate Joiners / Currently Serving Notice Period Only.",
+    },
+  });
+  assert.equal(snippetImport.status, 201);
+  assert.equal(snippetImport.json.country, "India");
+  assert.ok(snippetImport.json.required_skills.includes("MongoDB"));
+
+  const enrichedImport = await api("/jobs/import", {
+    method: "POST",
+    token,
+    body: {
+      title: "Mern Full Stack Developer",
+      company_name: "NeoSOFT",
+      location: "Gurugram, Haryana, India",
+      source_name: "naukri",
+      application_url: cardUrl,
+      required_skills: ["MongoDB", "Express.js", "React", "Node.js", "TypeScript"],
+      description:
+        "Full Stack MERN Developer responsible for React frontend, Express.js and Node.js REST APIs, MongoDB schemas, and AWS deployments.",
+    },
+  });
+  assert.equal(enrichedImport.status, 201);
+  assert.equal(enrichedImport.json.id, snippetImport.json.id);
+  assert.ok(enrichedImport.json.description.includes("Express.js and Node.js REST APIs"));
+  assert.ok(enrichedImport.json.required_skills.includes("React"));
 });
