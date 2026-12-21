@@ -1,0 +1,120 @@
+export type UserRole = "candidate" | "recruiter" | "admin";
+
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  is_verified: boolean;
+  created_at: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in: number;
+  user: User;
+}
+
+export interface CandidateProfile {
+  id: string;
+  user_id: string;
+  headline: string | null;
+  summary: string | null;
+  phone: string | null;
+  current_country: string | null;
+  current_city: string | null;
+  total_experience_years: number | null;
+  technical_skills: string[];
+  soft_skills: string[];
+  education: Record<string, unknown>[];
+  experience: Record<string, unknown>[];
+  certifications: string[];
+  projects: Record<string, unknown>[];
+  preferred_roles: string[];
+  linkedin_url: string | null;
+  github_url: string | null;
+  portfolio_url: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CandidatePreferences {
+  id: string;
+  candidate_id: string;
+  preferred_countries: string[];
+  preferred_cities: string[];
+  workplace_types: string[];
+  employment_types: string[];
+  expected_salary_min: number | null;
+  expected_salary_max: number | null;
+  salary_currency: string;
+  open_to_relocation: boolean;
+  requires_visa_sponsorship: boolean;
+  work_authorizations: string[];
+  notice_period_days: number | null;
+}
+
+export interface SupportedCountry {
+  id: string;
+  code: string;
+  name: string;
+  default_currency: string;
+  is_remote_region: boolean;
+  is_active: boolean;
+}
+
+export interface ResumeExtraction {
+  id: string;
+  resume_id: string;
+  model_used: string;
+  status: string;
+  structured_data: {
+    full_name?: string | null;
+    email?: string | null;
+    phone_number?: string | null;
+    professional_summary?: string | null;
+    technical_skills?: string[];
+    soft_skills?: string[];
+    total_experience_years?: number | null;
+    previous_employers?: string[];
+    job_titles?: string[];
+    experience?: Record<string, unknown>[];
+    education?: Record<string, unknown>[];
+    certifications?: string[];
+    projects?: Record<string, unknown>[];
+    achievements?: string[];
+    preferred_job_roles?: string[];
+  };
+  ai_profile: {
+    primary_skills?: string[];
+    secondary_skills?: string[];
+    experience_level?: string;
+    suitable_job_titles?: string[];
+    industry_preferences?: string[];
+    location_preferences?: string[];
+    missing_skills?: string[];
+    potential_career_paths?: string[];
+  };
+  is_confirmed_by_candidate: boolean;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResumeItem {
+  id: string;
+  candidate_id: string;
+  original_filename: string;
+  content_type: string;
+  file_size_bytes: number;
+  file_extension: string;
+  extracted_text: string | null;
+  extraction_method: string | null;
+  is_primary: boolean;
+  created_at: string;
+  updated_at: string;
+  extraction: ResumeExtraction | null;
+}
