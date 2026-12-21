@@ -41,6 +41,12 @@ export function Navbar() {
                 <Link href="/dashboard/resumes" className="hover:text-slate-900">
                   Resumes
                 </Link>
+                <Link href="/dashboard/applications" className="hover:text-slate-900">
+                  Applications
+                </Link>
+                <Link href="/dashboard/email" className="hover:text-slate-900">
+                  Email
+                </Link>
                 <Link href="/dashboard/profile" className="hover:text-slate-900">
                   Profile & Preferences
                 </Link>

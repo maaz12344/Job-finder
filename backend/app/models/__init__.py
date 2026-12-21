@@ -14,6 +14,13 @@ from app.models.job import (
     SavedJob,
 )
 from app.models.matching import CandidateEmbedding, JobEmbedding, JobMatch
+from app.models.application import (
+    Application,
+    ApplicationDocument,
+    ApplicationEvent,
+    ApplicationStatus,
+    EmailConnection,
+)
 
 __all__ = [
     "User",
@@ -39,4 +46,9 @@ __all__ = [
     "JobEmbedding",
     "CandidateEmbedding",
     "JobMatch",
+    "Application",
+    "ApplicationDocument",
+    "ApplicationEvent",
+    "ApplicationStatus",
+    "EmailConnection",
 ]

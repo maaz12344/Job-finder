@@ -19,4 +19,7 @@ declare module "lucide-react" {
   export const MapPin: typeof Icon;
   export const Bookmark: typeof Icon;
   export const ExternalLink: typeof Icon;
+  export const Mail: typeof Icon;
+  export const Send: typeof Icon;
+  export const XCircle: typeof Icon;
 }

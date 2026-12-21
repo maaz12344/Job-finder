@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { ExternalLink, MapPin } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { apiFetch, ApiError } from "@/lib/api";
 import type { JobListing } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,8 +13,33 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function JobDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const { user } = useAuth();
   const [job, setJob] = useState<JobListing | null>(null);
   const [loading, setLoading] = useState(true);
+  const [preparing, setPreparing] = useState(false);
+  const [prepError, setPrepError] = useState<string | null>(null);
+
+  const handlePrepareApplication = async () => {
+    if (!job) return;
+    setPreparing(true);
+    setPrepError(null);
+    try {
+      await apiFetch("/applications", {
+        method: "POST",
+        body: JSON.stringify({
+          job_id: job.id,
+          channel: "email",
+          generate_with_ai: false,
+        }),
+      });
+      router.push("/dashboard/applications");
+    } catch (err) {
+      setPrepError(err instanceof ApiError ? err.message : "Could not prepare application.");
+    } finally {
+      setPreparing(false);
+    }
+  };
 
   useEffect(() => {
     if (!params?.id) return;
@@ -66,13 +92,21 @@ export default function JobDetailPage() {
                 </Badge>
               </div>
             </div>
-            <a href={job.application_url} target="_blank" rel="noreferrer">
-              <Button>
-                Apply on Official Page
-                <ExternalLink className="ml-2 h-4 w-4" />
-              </Button>
-            </a>
+            <div className="flex flex-wrap gap-2">
+              {user?.role === "candidate" && (
+                <Button onClick={() => void handlePrepareApplication()} disabled={preparing}>
+                  {preparing ? "Preparing..." : "Prepare Application"}
+                </Button>
+              )}
+              <a href={job.application_url} target="_blank" rel="noreferrer">
+                <Button variant="outline">
+                  Apply on Official Page
+                  <ExternalLink className="ml-2 h-4 w-4" />
+                </Button>
+              </a>
+            </div>
           </div>
+          {prepError && <p className="mt-2 text-xs text-red-600">{prepError}</p>}
         </CardHeader>
         <CardContent className="space-y-6">
           {job.required_skills.length > 0 && (

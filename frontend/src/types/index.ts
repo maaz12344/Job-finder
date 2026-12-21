@@ -176,3 +176,44 @@ export interface JobMatchItem {
   updated_at: string;
   job: JobListing;
 }
+
+export interface EmailConnectionItem {
+  id: string;
+  user_id: string;
+  provider: string;
+  email_address: string;
+  scopes: string[];
+  is_active: boolean;
+  daily_sent_count: number;
+  last_sent_at: string | null;
+  created_at: string;
+}
+
+export interface ApplicationEventItem {
+  id: string;
+  event_type: string;
+  from_status: string | null;
+  to_status: string | null;
+  created_at: string;
+}
+
+export interface ApplicationItem {
+  id: string;
+  candidate_id: string;
+  job_id: string;
+  resume_id: string | null;
+  channel: string;
+  status: string;
+  application_url: string | null;
+  email_recipient: string | null;
+  email_subject: string | null;
+  email_body: string | null;
+  cover_letter_text: string | null;
+  submission_confirmation: string | null;
+  notes: string | null;
+  applied_at: string | null;
+  created_at: string;
+  updated_at: string;
+  job: JobListing;
+  events: ApplicationEventItem[];
+}

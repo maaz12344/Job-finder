@@ -5,10 +5,19 @@ from app.ai.ollama_client import AIServiceError, OllamaClient
 from app.ai.service import AIService
 from app.api.deps import get_current_user, require_roles
 from app.core.database import get_db
+from app.models.job import Job
 from app.models.user import User, UserRole
+from app.schemas.application import (
+    ApplicationEmailGenRequest,
+    CoverLetterRequest,
+    CoverLetterResponse,
+    GeneratedEmailOutput,
+)
 from app.schemas.matching import JobMatchRequest, JobMatchResponse
 from app.schemas.resume import RawResumeAnalysisRequest
+from app.services.candidate_service import CandidateService
 from app.services.matching_service import MatchingService
+from sqlalchemy import select
 
 router = APIRouter(prefix="/ai", tags=["AI"])
 
@@ -51,3 +60,50 @@ async def calculate_job_match(
         use_embeddings=payload.use_embeddings,
     )
     return JobMatchResponse.model_validate(match_obj)
+
+
+@router.post("/cover-letter", response_model=CoverLetterResponse)
+async def generate_cover_letter(
+    payload: CoverLetterRequest,
+    current_user: User = Depends(require_roles(UserRole.CANDIDATE)),
+    db: AsyncSession = Depends(get_db),
+) -> CoverLetterResponse:
+    job = (await db.execute(select(Job).where(Job.id == payload.job_id))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    profile = await CandidateService(db).get_or_create_profile(current_user.id)
+    try:
+        text = await AIService().generate_cover_letter(
+            candidate_name=current_user.full_name,
+            candidate_summary=profile.summary or "",
+            candidate_skills=profile.technical_skills,
+            experience_years=profile.total_experience_years,
+            job_title=job.title,
+            company_name=job.company_name,
+            job_description=job.description,
+        )
+        return CoverLetterResponse(job_id=job.id, cover_letter_text=text)
+    except AIServiceError as exc:
+        raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc
+
+
+@router.post("/application-email", response_model=GeneratedEmailOutput)
+async def generate_application_email(
+    payload: ApplicationEmailGenRequest,
+    current_user: User = Depends(require_roles(UserRole.CANDIDATE)),
+    db: AsyncSession = Depends(get_db),
+) -> GeneratedEmailOutput:
+    job = (await db.execute(select(Job).where(Job.id == payload.job_id))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    profile = await CandidateService(db).get_or_create_profile(current_user.id)
+    try:
+        return await AIService().generate_application_email(
+            candidate_name=current_user.full_name,
+            candidate_skills=profile.technical_skills,
+            job_title=job.title,
+            company_name=job.company_name,
+            cover_letter_excerpt=profile.summary or job.description[:400],
+        )
+    except AIServiceError as exc:
+        raise HTTPException(status_code=503, detail=f"Local Ollama AI service error: {exc}") from exc

@@ -1,4 +1,10 @@
 from app.ai.ollama_client import OllamaClient
+from app.ai.prompts.application_content import (
+    COVER_LETTER_SYSTEM_PROMPT,
+    EMAIL_GENERATION_SYSTEM_PROMPT,
+    build_application_email_prompt,
+    build_cover_letter_prompt,
+)
 from app.ai.prompts.candidate_profiling import (
     CANDIDATE_PROFILING_SYSTEM_PROMPT,
     build_candidate_profiling_prompt,
@@ -7,6 +13,7 @@ from app.ai.prompts.resume_extraction import (
     RESUME_EXTRACTION_SYSTEM_PROMPT,
     build_resume_extraction_prompt,
 )
+from app.schemas.application import GeneratedEmailOutput
 from app.schemas.resume import AICandidateProfileOutput, ResumeStructuredData
 
 
@@ -36,3 +43,50 @@ class AIService:
 
     async def create_embedding(self, text: str) -> list[float]:
         return await self.client.create_embedding(text)
+
+    async def generate_cover_letter(
+        self,
+        candidate_name: str,
+        candidate_summary: str,
+        candidate_skills: list[str],
+        experience_years: float | None,
+        job_title: str,
+        company_name: str,
+        job_description: str,
+    ) -> str:
+        prompt = build_cover_letter_prompt(
+            candidate_name=candidate_name,
+            candidate_summary=candidate_summary,
+            candidate_skills=candidate_skills,
+            experience_years=experience_years,
+            job_title=job_title,
+            company_name=company_name,
+            job_description=job_description,
+        )
+        return await self.client.generate_text(
+            prompt=prompt,
+            system_prompt=COVER_LETTER_SYSTEM_PROMPT,
+            json_mode=False,
+            temperature=0.3,
+        )
+
+    async def generate_application_email(
+        self,
+        candidate_name: str,
+        candidate_skills: list[str],
+        job_title: str,
+        company_name: str,
+        cover_letter_excerpt: str,
+    ) -> GeneratedEmailOutput:
+        prompt = build_application_email_prompt(
+            candidate_name=candidate_name,
+            candidate_skills=candidate_skills,
+            job_title=job_title,
+            company_name=company_name,
+            cover_letter_excerpt=cover_letter_excerpt,
+        )
+        return await self.client.generate_structured(
+            prompt=prompt,
+            response_model=GeneratedEmailOutput,
+            system_prompt=EMAIL_GENERATION_SYSTEM_PROMPT,
+        )
